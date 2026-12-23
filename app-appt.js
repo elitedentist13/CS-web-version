@@ -3575,19 +3575,37 @@ function apptLoyaltyMarkHtml(a) {
     return '<span class="loy-appt" data-pid="' + esc(a.patient_id) + '" hidden></span>';
 }
 
+function apptYearlyPlanMarkHtml(a) {
+    if (!a || !a.patient_id) return '';
+    if (typeof YEARLY_PLAN !== 'undefined' && YEARLY_PLAN && typeof YEARLY_PLAN.markHtml === 'function') {
+        return YEARLY_PLAN.markHtml(a.patient_id);
+    }
+    return '<span class="yearly-plan-mark" data-pid="' + esc(a.patient_id) + '" hidden></span>';
+}
+
 /** Name + loyalty chips on the first row; RSVP / web / unpaid tags go under so they do not clip the name. */
 function apptNameLoyaltyLine(nameHtml, a, tagsHtml) {
     return '<span class="appt-name-loy">' +
         '<span class="appt-name-loy-main">' + (nameHtml || '') + '</span>' +
-        apptLoyaltyMarkHtml(a) +
+        '<span class="appt-name-loy-chips">' +
+            apptYearlyPlanMarkHtml(a) +
+            apptLoyaltyMarkHtml(a) +
+        '</span>' +
         (tagsHtml ? '<span class="appt-name-loy-tags">' + tagsHtml + '</span>' : '') +
         '</span>';
+}
+
+function paintYearlyPlanSoon(root) {
+    if (typeof YEARLY_PLAN !== 'undefined' && YEARLY_PLAN && typeof YEARLY_PLAN.paintSoon === 'function') {
+        try { YEARLY_PLAN.paintSoon(root || document); } catch (e) { /* desk still lists without plan badges */ }
+    }
 }
 
 function paintApptLoyaltySoon(root) {
     if (typeof COUPONS !== 'undefined' && COUPONS && typeof COUPONS.paintApptLoyalty === 'function') {
         try { COUPONS.paintApptLoyalty(root || document); } catch (e) { /* desk still lists without badges */ }
     }
+    paintYearlyPlanSoon(root);
 }
 
 /** Queue clear mode: patient no + Chinese always full; English uses leftover width. */
@@ -17644,6 +17662,7 @@ var GCAL = (function () {
             html += '<span class="card-line card-line--3 card-remarks">' + remarksTxt + '</span>';
         }
         html += '<span class="card-time">' + esc(fmt12(a.start_time) + ' - ' + fmt12(a.end_time)) + '</span>';
+        html += apptYearlyPlanMarkHtml(a);
         html += apptUnpaidBadgeHtml(a, 'appt-unpaid-badge--cal');
         if (dr && height >= gcalEffectiveSlotH() * 3) {
             html += '<span class="card-dr" style="color:' + color + ';">● ' + esc(dr) + '</span>';
@@ -18773,6 +18792,7 @@ var GCAL = (function () {
 // ── Weekly ────────────────────────────────────────────────────
 function renderWeekly(opts) {
     GCAL.render(opts);
+    paintYearlyPlanSoon(g('calBody') || document);
 }
 
 // ── Open appointment modal pre-filled with date + time ─────────

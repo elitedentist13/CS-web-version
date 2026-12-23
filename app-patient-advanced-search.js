@@ -153,6 +153,7 @@
         var district = (g('patientAdvDistrict') && g('patientAdvDistrict').value) || '';
         var notes = (g('patientAdvNotes') && g('patientAdvNotes').value) || '';
         var scaling = (g('patientAdvScaling') && g('patientAdvScaling').value) || '';
+        var yearlyPlanEl = g('patientAdvYearlyPlan');
         var treats = [];
         TREAT_DEFS.forEach(function (d) {
             var cb = g('patientAdvTreat_' + d.key);
@@ -178,6 +179,7 @@
             district: district || '',
             notesOlder: notes || '',
             scalingOlder: scaling || '',
+            yearlyPlan: !!(yearlyPlanEl && yearlyPlanEl.checked),
             treatments: treats,
             hasUnpaid: !!(unpaidEl && unpaidEl.checked),
             spendIdx: spendIdx,
@@ -280,6 +282,29 @@
                 esc(tr(d.labelKey, d.label)) + '</span>';
             host.appendChild(lab);
         });
+    }
+
+    function yearlyPlanHtmlBlock() {
+        return '<div class="patient-adv-field patient-adv-field-wide" id="patientAdvYearlyPlanBlock">' +
+            '<label class="patient-adv-check"><input type="checkbox" id="patientAdvYearlyPlan"> <span>' +
+            esc(tr('patient.adv.yearlyPlan', 'Joyful Yearly Plan (active members)')) +
+            '</span></label></div>';
+    }
+
+    function ensureYearlyPlanField() {
+        var panel = g('patientAdvPanel');
+        if (!panel || g('patientAdvYearlyPlan')) return;
+        var treats = panel.querySelector('.patient-adv-treats');
+        var field = treats && treats.closest ? treats.closest('.patient-adv-field') : null;
+        var wrap = document.createElement('div');
+        wrap.innerHTML = yearlyPlanHtmlBlock();
+        var node = wrap.firstChild;
+        if (!node) return;
+        if (field && field.parentNode) field.parentNode.insertBefore(node, field.nextSibling);
+        else {
+            var grid = panel.querySelector('.patient-adv-grid');
+            if (grid) grid.appendChild(node);
+        }
     }
 
     function districtMatches(patientDistrict, want) {
@@ -787,9 +812,11 @@
         ensureInstallFields();
         ensureDistrictField();
         ensureTreatCheckboxes();
+        ensureYearlyPlanField();
         var f = readFilters();
         var hasAny = !isNaN(f.ageMin) || !isNaN(f.ageMax) || (f.sex && f.sex !== 'all') ||
             f.birthday || f.district || f.notesOlder || f.scalingOlder ||
+            f.yearlyPlan ||
             (f.treatments && f.treatments.length) ||
             needsSpendScan(f) || needsInstallScan(f);
         if (!hasAny) {
@@ -805,6 +832,7 @@
         setStatus(tr('patient.adv.searching', 'Searching…'), false);
 
         var treatSet = null;
+        var yearlyPlanSet = null;
         var noteMap = null;
         var scalingMap = null;
         var spendMap = null;
@@ -824,6 +852,22 @@
                     }).then(function (tr2) {
                         if (tr2.error) throw tr2.error;
                         treatSet = tr2.data;
+                    });
+                });
+            }
+            if (f.yearlyPlan) {
+                chain = chain.then(function () {
+                    if (typeof YEARLY_PLAN === 'undefined' || !YEARLY_PLAN ||
+                        typeof YEARLY_PLAN.loadActiveMemberSet !== 'function') {
+                        throw new Error(tr('patient.adv.yearlyPlanMissing',
+                            'Yearly plan helper is not loaded.'));
+                    }
+                    return YEARLY_PLAN.loadActiveMemberSet(function (n) {
+                        setStatus(trRepl('patient.adv.loadingYearlyPlan', { N: n },
+                            'Scanning yearly plan bills… {N}'), false);
+                    }).then(function (yr) {
+                        if (yr.error) throw yr.error;
+                        yearlyPlanSet = yr.data;
                     });
                 });
             }
@@ -878,6 +922,7 @@
                     if (!birthdayMatches(p.dob, f.birthday)) return false;
                     if (!districtMatches(p.residential_district, f.district)) return false;
                     if (treatSet && !treatSet[String(p.id)]) return false;
+                    if (yearlyPlanSet && !yearlyPlanSet[String(p.id)]) return false;
                     if (f.notesOlder && !notesOlderMatches(
                         noteMap ? noteMap[String(p.id)] : null, f.notesOlder
                     )) return false;
@@ -907,6 +952,7 @@
                     district: f.district,
                     notesOlder: f.notesOlder,
                     scalingOlder: f.scalingOlder,
+                    yearlyPlan: !!f.yearlyPlan,
                     treatments: f.treatments.slice(),
                     hasUnpaid: f.hasUnpaid,
                     spendKey: f.spendKey,
@@ -1498,6 +1544,7 @@
         if (g('patientAdvDistrict')) g('patientAdvDistrict').value = '';
         if (g('patientAdvNotes')) g('patientAdvNotes').value = '';
         if (g('patientAdvScaling')) g('patientAdvScaling').value = '';
+        if (g('patientAdvYearlyPlan')) g('patientAdvYearlyPlan').checked = false;
         TREAT_DEFS.forEach(function (d) {
             var cb = g('patientAdvTreat_' + d.key);
             if (cb) cb.checked = false;
@@ -1602,6 +1649,7 @@
                 '<option value="9">' + esc(tr('patient.adv.scaling.9m', 'More than 9 months ago')) + '</option>' +
                 '<option value="12">' + esc(tr('patient.adv.scaling.12m', 'More than 12 months ago')) + '</option>' +
                 '</select></div>' +
+                yearlyPlanHtmlBlock() +
                 '<div class="patient-adv-field patient-adv-field-wide"><div class="patient-adv-label">' +
                 esc(tr('patient.adv.treatments', 'Treatment received')) + '</div><div class="patient-adv-treats">' +
                 TREAT_DEFS.map(function (d) {
@@ -1624,6 +1672,7 @@
         ensureInstallFields();
         ensureDistrictField();
         ensureTreatCheckboxes();
+        ensureYearlyPlanField();
         if (dir && !g('patientAdvResults')) {
             var res = document.createElement('div');
             res.id = 'patientAdvResults';
@@ -1663,6 +1712,7 @@
         ensureSavedLibraryDom();
         ensureDistrictField();
         ensureTreatCheckboxes();
+        ensureYearlyPlanField();
         ensureInstallFields();
         _open = force != null ? !!force : !_open;
         var panel = g('patientAdvPanel');

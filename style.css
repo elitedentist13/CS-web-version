@@ -7161,12 +7161,43 @@ body.appt-transfer-cut-active .active-patient-dock .active-patient-card.is-fille
     line-clamp: 3;
     overflow: hidden;
 }
-.appt-name-loy .loy-appt {
+.appt-name-loy-chips {
     grid-column: 2;
     grid-row: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex: 0 0 auto;
+}
+.appt-name-loy .loy-appt {
+    grid-column: auto;
+    grid-row: auto;
     flex: 0 0 auto;
     margin-left: 0;
 }
+.yearly-plan-mark {
+    display: inline-flex;
+    margin-left: 4px;
+    vertical-align: middle;
+    flex-shrink: 0;
+}
+.yearly-plan-mark[hidden] { display: none; }
+.yearly-plan-badge {
+    display: inline-block;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1.2;
+    padding: 0 5px;
+    border-radius: 7px;
+    white-space: nowrap;
+    background: #ccfbf1;
+    color: #0f766e;
+}
+.patient-dir-name-cell .yearly-plan-mark { margin-left: 6px; }
+.con-banner-name + .yearly-plan-mark,
+.con-patient-banner .yearly-plan-mark { margin-left: 8px; }
+.active-patient-card-head .yearly-plan-mark { margin-left: auto; margin-right: 6px; }
+.gcal-card .yearly-plan-mark { margin-left: 4px; }
 #tab-queue .queue-name-cell .appt-patient-name-field,
 #tab-today .today-name-cell .appt-patient-name-field {
     display: flex;

@@ -995,6 +995,12 @@ function selectConPatient(p) {
 
     var nameEl = g('conBannerName');
     if (nameEl) nameEl.textContent = p.full_name || '—';
+    if (typeof YEARLY_PLAN !== 'undefined' && YEARLY_PLAN &&
+        typeof YEARLY_PLAN.ensureHostMark === 'function') {
+        var nameHost = nameEl && nameEl.parentNode;
+        YEARLY_PLAN.ensureHostMark(nameHost, p.id, nameEl ? nameEl.nextSibling : null);
+        if (typeof YEARLY_PLAN.paintSoon === 'function') YEARLY_PLAN.paintSoon(nameHost || banner);
+    }
 
     var cnEl = g('conBannerChinese');
     var cn   = String(p.chinese_name || '').trim();

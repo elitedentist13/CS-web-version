@@ -4007,6 +4007,10 @@ function renderActivePatientSlot(idx, p) {
         card.removeAttribute('data-patient-id');
         card.removeAttribute('data-payload');
         card.classList.remove('is-filled');
+        if (typeof YEARLY_PLAN !== 'undefined' && YEARLY_PLAN &&
+            typeof YEARLY_PLAN.ensureHostMark === 'function') {
+            YEARLY_PLAN.ensureHostMark(card.querySelector('.active-patient-card-head') || card, '');
+        }
         return;
     }
     var box = card.querySelector('.active-patient-badge-textbox');
@@ -4030,6 +4034,12 @@ function renderActivePatientSlot(idx, p) {
     card.setAttribute('data-patient-id', p.id);
     card.setAttribute('data-payload', serializePatientDragPayload(p));
     card.classList.add('is-filled');
+    if (typeof YEARLY_PLAN !== 'undefined' && YEARLY_PLAN &&
+        typeof YEARLY_PLAN.ensureHostMark === 'function') {
+        var planHead = card.querySelector('.active-patient-card-head') || card;
+        YEARLY_PLAN.ensureHostMark(planHead, p.id, planHead.querySelector('.active-patient-clear-btn'));
+        if (typeof YEARLY_PLAN.paintSoon === 'function') YEARLY_PLAN.paintSoon(card);
+    }
 }
 
 function renderActivePatientSlots() {

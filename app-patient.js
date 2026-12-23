@@ -1414,6 +1414,10 @@ function renderPatients(list) {
         if (!cn && !en) {
             nameHtml += '<span class="patient-dir-name-en">—</span>';
         }
+        if (p.id && typeof YEARLY_PLAN !== 'undefined' && YEARLY_PLAN &&
+            typeof YEARLY_PLAN.markHtml === 'function') {
+            nameHtml += YEARLY_PLAN.markHtml(p.id);
+        }
 
         var alertTxt = typeof buildPatientAlertDisplayText === 'function'
             ? buildPatientAlertDisplayText(p)
@@ -1571,6 +1575,9 @@ function renderPatients(list) {
             }
         });
     });
+    if (typeof YEARLY_PLAN !== 'undefined' && YEARLY_PLAN && typeof YEARLY_PLAN.paintSoon === 'function') {
+        YEARLY_PLAN.paintSoon(tb);
+    }
 }
 
 /** Patient Directory row action — opens the standalone Appointment Reminder

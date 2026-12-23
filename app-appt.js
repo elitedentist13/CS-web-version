@@ -1266,7 +1266,7 @@ function hydrateApptUnpaidBalances(appts, done) {
     }
 
     function billsQueryBase() {
-        return SB.from('bills').select('id,patient_id,patient_no,balance,voided_at').gt('balance', 0);
+        return SB.from('bills').select('id,patient_id,patient_no,balance,voided_at').gt('balance', 0.005);
     }
 
     var qs = [];
@@ -1316,6 +1316,123 @@ function hydrateApptUnpaidBalances(appts, done) {
         if (done) done(false);
     });
 }
+
+function apptUnpaidTotalFromBills(rows) {
+    var t = 0;
+    (rows || []).forEach(function(b) {
+        if (!b || b.voided_at) return;
+        var x = parseFloat(b.balance);
+        if (isFinite(x) && x > 0.005) t += x;
+    });
+    return Math.round(t * 100) / 100;
+}
+
+/** Paint queue / planner unpaid capsules from the in-memory totals. */
+function paintApptUnpaidBadgesFromCache() {
+    var nodes = document.querySelectorAll('.appt-unpaid-badge');
+    for (var i = 0; i < nodes.length; i++) {
+        var badge = nodes[i];
+        var fake = {
+            patient_id: badge.getAttribute('data-patient-id') || '',
+            patient_no: badge.getAttribute('data-patient-no') || ''
+        };
+        var bal = apptUnpaidAmountForAppt(fake);
+        if (!(bal > 0.005)) {
+            if (badge.parentNode) badge.parentNode.removeChild(badge);
+            continue;
+        }
+        badge.textContent = (typeof fmtHK === 'function') ? fmtHK(bal) : String(bal);
+    }
+}
+
+function apptUnpaidCollectVisibleLists() {
+    var lists = [];
+    function add(list) {
+        if (list && list.length) lists.push(list);
+    }
+    if (typeof queueApptsCache !== 'undefined') add(queueApptsCache);
+    if (typeof todayAppts !== 'undefined') add(todayAppts);
+    if (typeof plusApptDayAppts !== 'undefined') add(plusApptDayAppts);
+    if (typeof calMonthApptsCache !== 'undefined') add(calMonthApptsCache);
+    if (typeof calWeekApptsCache !== 'undefined') add(calWeekApptsCache);
+    var merged = [];
+    var seen = {};
+    lists.forEach(function(list) {
+        (list || []).forEach(function(a) {
+            if (!a) return;
+            var id = a.id ? String(a.id) : '';
+            if (id) {
+                if (seen[id]) return;
+                seen[id] = true;
+            }
+            merged.push(a);
+        });
+    });
+    return merged;
+}
+
+function apptUnpaidRerenderVisibleLists() {
+    if (typeof apptSectionIsActive === 'function' && !apptSectionIsActive()) return;
+    var tab = typeof apptActiveTabKey === 'function' ? apptActiveTabKey() : null;
+    if (tab === 'queue' && typeof loadQueue === 'function') {
+        if (typeof queueReorderDragApptId !== 'undefined' && queueReorderDragApptId) return;
+        if (typeof apptModalIsOpen === 'function' && apptModalIsOpen('queueRemarksModal')) return;
+        loadQueue({ soft: true });
+        return;
+    }
+    if (tab === 'today' && typeof loadToday === 'function') {
+        loadToday({ soft: true });
+        return;
+    }
+    if ((tab === 'plusappt' || tab === 'calendar') && typeof refreshApptPlannerData === 'function') {
+        refreshApptPlannerData({ soft: true });
+    }
+}
+
+/**
+ * Re-read unpaid bill totals and refresh Current Queue remarks capsules.
+ * Used after the bill payment panel records, voids, or edits a balance.
+ */
+function refreshApptUnpaidBadges() {
+    var list = apptUnpaidCollectVisibleLists();
+    if (!list.length) {
+        paintApptUnpaidBadgesFromCache();
+        apptUnpaidRerenderVisibleLists();
+        return;
+    }
+    hydrateApptUnpaidBalances(list, function() {
+        paintApptUnpaidBadgesFromCache();
+        apptUnpaidRerenderVisibleLists();
+    });
+}
+
+/** Keep the remarks capsule on the same unpaid total the open bill panel is showing. */
+function apptUnpaidSyncFromOpenBillPanel() {
+    if (typeof billPanelIsOpen === 'function' && !billPanelIsOpen()) return;
+    if (typeof billHistoryCache === 'undefined' || !billHistoryCache) return;
+    var pid = (typeof billPatId !== 'undefined' && billPatId) ? String(billPatId).trim() : '';
+    var pno = (typeof billPatNo !== 'undefined' && billPatNo && billPatNo !== '-')
+        ? String(billPatNo).trim().toUpperCase()
+        : '';
+    if (!pid && !pno) return;
+    var total = apptUnpaidTotalFromBills(billHistoryCache);
+    if (pid) apptUnpaidByPatientId[pid] = total;
+    if (pno) apptUnpaidByPatientNo[pno] = total;
+    paintApptUnpaidBadgesFromCache();
+}
+
+var apptUnpaidRefreshTimer = null;
+function scheduleApptUnpaidBadgeRefresh() {
+    clearTimeout(apptUnpaidRefreshTimer);
+    apptUnpaidRefreshTimer = setTimeout(function() {
+        apptUnpaidSyncFromOpenBillPanel();
+        refreshApptUnpaidBadges();
+    }, 40);
+}
+
+document.addEventListener('consultation-ar-refresh', function() {
+    scheduleApptUnpaidBadgeRefresh();
+});
 
 function populateApptClinicSelect() {
     var sel = g('apptClinicSelect');
@@ -19656,6 +19773,9 @@ function closeBillPanel() {
     payItems     = [];
     payPendingId = null;
     clearBillPanelEditorDom();
+    if (typeof scheduleApptUnpaidBadgeRefresh === 'function') {
+        scheduleApptUnpaidBadgeRefresh();
+    }
 }
 
 // ════════════════════════════════════════════════════════════════
@@ -22726,6 +22846,9 @@ function loadBillHistory(cb) {
             return;
         }
         applyBillHistoryFilter();
+        if (typeof apptUnpaidSyncFromOpenBillPanel === 'function') {
+            apptUnpaidSyncFromOpenBillPanel();
+        }
         if (cb) cb(true);
     }
 
@@ -24221,6 +24344,9 @@ function executeAddPaymentSave(ctx) {
                     b.status = newStatus;
                     b.bill_type = billType;
                 });
+            }
+            if (typeof apptUnpaidSyncFromOpenBillPanel === 'function') {
+                apptUnpaidSyncFromOpenBillPanel();
             }
 
             closeModal('addPaymentModal');

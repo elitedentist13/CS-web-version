@@ -760,7 +760,7 @@ async function pdfChecks(cdp) {
         html.indexOf('id="card-package-plans"') >= 0 && html.indexOf('id="packagePlanSection"') >= 0 &&
         html.indexOf("'app-package-plan.js?v=") >= 0, 'BUILD ' + build);
     pass('screen is registered and restorable',
-        /'packagePlanSection',\s*'sectionConfig'/.test(appJs) && /case 'packagePlanSection':/.test(appJs));
+        /SCREENS\s*=\s*\[[^\]]*'packagePlanSection'/.test(appJs) && /case 'packagePlanSection':/.test(appJs));
     var used = (read('app-package-plan.js') + html).match(/pkg\.[A-Za-z]+/g) || [];
     var missing = used.filter(function (k) { return i18n.indexOf("'" + k + "'") < 0; });
     pass('every pkg.* label is translated', missing.length === 0, missing.join());

@@ -16,6 +16,7 @@ var AUDIT_TRACK_TABLES = {
     bills: 1,
     treatments: 1,
     pending_bill_items: 1,
+    quotations: 1,
     xrays: 1,
     patient_documents: 1,
     druglist: 1,

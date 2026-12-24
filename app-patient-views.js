@@ -154,6 +154,8 @@ function patViewActionsHtml(p) {
         esc(patViewTr('patient.btnNotes')) + '</button>' +
         '<button type="button" class="btn-add pat-view-act pat-view-act--ok" data-act="checkin" data-id="' + id + '">' +
         esc(patViewTr('patient.btnCheckIn')) + '</button>' +
+        '<button type="button" class="btn-add pat-view-act" data-act="quote" data-id="' + id + '">' +
+        esc(patViewTr('quote.btn')) + '</button>' +
         '<button type="button" class="btn-add pat-view-act" data-act="edit" data-id="' + id + '">' +
         esc(currentRole === 'nurse' ? patViewTr('patient.btnClinicTag') : patViewTr('patient.btnEdit')) +
         '</button></div>';
@@ -806,6 +808,13 @@ function patViewWireHostActions(host) {
         }
         if (act === 'bills') {
             patViewOpenBills(patientViewFullRecord);
+            return;
+        }
+        if (act === 'quote') {
+            var quoteRow = (patientViewFullRecord && String(patientViewFullRecord.id) === String(id))
+                ? patientViewFullRecord
+                : (patientListCache || []).find(function (x) { return x && String(x.id) === String(id); });
+            if (quoteRow && typeof QUOTE !== 'undefined') QUOTE.openForPatient(quoteRow);
             return;
         }
         if (act === 'rewards') {

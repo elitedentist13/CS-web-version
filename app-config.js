@@ -3636,7 +3636,8 @@ var CFG = (function () {
             ['cfg.export.appointments',    'appointments'],
             ['cfg.export.bills',           'bills'],
             ['cfg.export.payments',        'bill_payments'],
-            ['cfg.export.pendingItems',    'pending_bill_items']
+            ['cfg.export.pendingItems',    'pending_bill_items'],
+            ['cfg.export.quotations',      'quotations']
         ]],
         ['cfg.data.groupMedia', [
             ['cfg.export.photos',          'photos'],

@@ -2848,6 +2848,7 @@ var SCREENS = [
     'posterMakerSection',
     'fileTransferSection',
     'packagePlanSection',
+    'quotationSection',
     'sectionConfig'
 ];
 
@@ -3413,6 +3414,10 @@ function openRestoredAppScreen(screen, nav) {
         showOnly('packagePlanSection');
         if (typeof PKGPLAN !== 'undefined') PKGPLAN.open();
         break;
+    case 'quotationSection':
+        showOnly('quotationSection');
+        if (typeof QUOTE !== 'undefined') QUOTE.open();
+        break;
     case 'sectionConfig':
         if (typeof CFG !== 'undefined' && typeof CFG.init === 'function') {
             showOnly('sectionConfig');
@@ -3697,6 +3702,20 @@ function persistDenormalizedPatientCopies(patient, done) {
         return;
     }
 
+    // Quotations keep a name copy too; a missing table is not an error here.
+    function updateQuotes() {
+        var quotePayload = {};
+        if (typeof patient.full_name !== 'undefined') quotePayload.patient_name = patient.full_name || '';
+        if (typeof patient.chinese_name !== 'undefined') quotePayload.patient_chinese_name = patient.chinese_name || null;
+        if (patient.patient_no) quotePayload.patient_no = patient.patient_no;
+        if (!quotePayload.patient_name) delete quotePayload.patient_name;
+        if (!Object.keys(quotePayload).length) return;
+        SB.from('quotations').update(quotePayload).eq('patient_id', pid)
+        .then(function () {})
+        .catch(function () {});
+    }
+    updateQuotes();
+
     function updateBills() {
         var billPayload = {};
         if (typeof patient.full_name !== 'undefined') {
@@ -3949,6 +3968,7 @@ function activePatientBadgeEmptyHtml(card) {
 function activePatientBadgeDragBlockedTarget(target) {
     if (!target || !target.closest) return false;
     if (target.closest('.active-patient-clear-btn')) return true;
+    if (target.closest('.active-patient-quote-btn')) return true;
     if (target.closest('.active-patient-phone-copy-btn')) return true;
     if (target.closest('.active-patient-insurance-copy-btn')) return true;
     if (target.closest('.active-patient-copy-all-btn')) return true;
@@ -3966,6 +3986,7 @@ function bindActivePatientBadgeCursor(card) {
             return;
         }
         if (ev.target.closest('.active-patient-clear-btn') ||
+            ev.target.closest('.active-patient-quote-btn') ||
             ev.target.closest('.active-patient-phone-copy-btn') ||
             ev.target.closest('.active-patient-insurance-copy-btn') ||
             ev.target.closest('.active-patient-copy-all-btn')) {
@@ -4516,6 +4537,10 @@ function triggerGlobalRefresh(opts) {
 
     if (sectionVisible('packagePlanSection') && typeof PKGPLAN !== 'undefined') {
         PKGPLAN.refresh();
+    }
+
+    if (sectionVisible('quotationSection') && typeof QUOTE !== 'undefined') {
+        QUOTE.refresh();
     }
 
     if (sectionVisible('sectionConfig') &&
@@ -5665,6 +5690,14 @@ document.addEventListener('DOMContentLoaded', function() {
     var packagePlanBack = g('packagePlanBack');
     if (packagePlanBack) packagePlanBack.addEventListener('click', showDashboard);
 
+    var quotationCard = g('card-quotation');
+    if (quotationCard) {
+        quotationCard.addEventListener('click', function() {
+            showOnly('quotationSection');
+            if (typeof QUOTE !== 'undefined') QUOTE.open();
+        });
+    }
+
     function wireToolCard(tool, fn) {
         var card = document.querySelector('#toolsSection [data-tool="' + tool + '"]');
         if (card) card.addEventListener('click', fn);
@@ -6307,7 +6340,7 @@ function applyVisibleModuleSectionI18n() {
         'dashboardSection',
         'patientSection', 'reportSection', 'drugSection', 'memoCardsSection',
         'consultationSection', 'sectionConfig', 'appointmentSection', 'aiHelperSection',
-        'toolsSection', 'fileTransferSection', 'packagePlanSection'
+        'toolsSection', 'fileTransferSection', 'packagePlanSection', 'quotationSection'
     ];
     ids.forEach(function(sid) {
         var el = g(sid);

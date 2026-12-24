@@ -16,6 +16,7 @@ var PKGPLAN = (function () {
     var loadSeq = 0;
     var bound = false;
     var richSeq = 0;
+    var selectionBound = false;
 
     // Formatted heading / notes / text rows are stored with this prefix; anything else is plain text.
     var RICH_MARK = '<!--rt-->';
@@ -542,7 +543,7 @@ var PKGPLAN = (function () {
         function add(r) {
             if (r.height) boxes.push([Math.floor(r.top - origin), Math.ceil(r.bottom - origin)]);
         }
-        Array.prototype.forEach.call(sheet.querySelectorAll('tr, li, .pp-doc-clinic, .pp-doc-totals'), function (el) {
+        Array.prototype.forEach.call(sheet.querySelectorAll('tr, li, .keep, .pp-doc-clinic, .pp-doc-totals'), function (el) {
             add(el.getBoundingClientRect());
         });
         var range = doc.createRange();
@@ -1050,9 +1051,14 @@ var PKGPLAN = (function () {
     }
 
     function setupRich(editor) {
-        var prefix = editor.getAttribute('data-prefix');
         var row = editor.hasAttribute('data-rich-line') && lineOf(editor);
-        editor.innerHTML = richToHtml(row ? row.line.text : state.draft[editor.getAttribute('data-field')]);
+        mountRich(editor, row ? row.line.text : state.draft[editor.getAttribute('data-field')]);
+    }
+
+    /** Fill a richHtml() box with a stored value and wire its toolbar. */
+    function mountRich(editor, value) {
+        var prefix = editor.getAttribute('data-prefix');
+        editor.innerHTML = richToHtml(value);
         DocEditor.refreshFontSizeLabels(prefix, appTr);
         var selects = ['_fontName', '_fontSize'].map(function (suffix) {
             var select = document.getElementById(prefix + suffix);
@@ -1582,8 +1588,30 @@ var PKGPLAN = (function () {
         });
         // Keeps focus in the text box while the list is clicked or its scrollbar dragged.
         root.addEventListener('mousedown', function (e) {
-            if (e.target.closest('.pkg-picker, .pkg-drop, .doc-rt-btn')) e.preventDefault();
+            if (e.target.closest('.pkg-picker, .pkg-drop')) e.preventDefault();
         });
+        wireRich(root);
+        document.addEventListener('keydown', onSaveKey);
+        document.addEventListener('app-lang-change', function () {
+            if (state.loaded && state.owner === userId()) render();
+        });
+        window.addEventListener('beforeunload', function (e) {
+            if (!state.dirty || state.owner !== userId()) return;
+            e.preventDefault();
+            e.returnValue = '';
+        });
+    }
+
+    function wireRich(root) {
+        root.addEventListener('mousedown', function (e) {
+            if (e.target.closest('.doc-rt-btn')) e.preventDefault();
+        });
+        // Also record it at the instant a toolbar control is pressed, before focus can move.
+        root.addEventListener('mousedown', function (e) {
+            var bar = e.target.closest('.doc-rt-toolbar');
+            var editor = bar && bar.parentNode.querySelector('.pkg-rich-input');
+            if (editor) DocEditor.saveSelection(editor.id);
+        }, true);
         // Pasted or dropped web content comes in as plain text only.
         root.addEventListener('paste', function (e) {
             if (!e.target.closest || !e.target.closest('[data-rich]') || !e.clipboardData) return;
@@ -1593,26 +1621,13 @@ var PKGPLAN = (function () {
         root.addEventListener('drop', function (e) {
             if (e.target.closest && e.target.closest('[data-rich]')) e.preventDefault();
         });
-        document.addEventListener('keydown', onSaveKey);
-        // Also record it at the instant a toolbar control is pressed, before focus can move.
-        root.addEventListener('mousedown', function (e) {
-            var bar = e.target.closest('.doc-rt-toolbar');
-            var editor = bar && bar.parentNode.querySelector('.pkg-rich-input');
-            if (editor) DocEditor.saveSelection(editor.id);
-        }, true);
+        if (selectionBound) return;
+        selectionBound = true;
         // The toolbar re-applies the last recorded selection, so record every change
         // (drags that end outside the box would otherwise be lost).
         document.addEventListener('selectionchange', function () {
             var active = document.activeElement;
             if (active && active.classList && active.classList.contains('pkg-rich-input')) DocEditor.saveSelection(active.id);
-        });
-        document.addEventListener('app-lang-change', function () {
-            if (state.loaded && state.owner === userId()) render();
-        });
-        window.addEventListener('beforeunload', function (e) {
-            if (!state.dirty || state.owner !== userId()) return;
-            e.preventDefault();
-            e.returnValue = '';
         });
     }
 
@@ -1629,6 +1644,22 @@ var PKGPLAN = (function () {
     return {
         open: open,
         refresh: load,
+        // Shared with the quotation module (app-quote.js).
+        kit: {
+            sanitizeHtml: sanitizeHtml,
+            richToHtml: richToHtml,
+            plainText: plainText,
+            cleanStored: cleanStored,
+            fromEditor: fromEditor,
+            filterCatalog: filterCatalog,
+            richHtml: richHtml,
+            mountRich: mountRich,
+            wireRich: wireRich,
+            loadPdfLibs: loadPdfLibs,
+            renderPdf: renderPdf,
+            pdfPaper: pdfPaper,
+            pageBreaks: pageBreaks
+        },
         _test: {
             parseMoney: parseMoney,
             parseQty: parseQty,

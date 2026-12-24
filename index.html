@@ -22,7 +22,7 @@
 <script>
 (function () {
   /* Bump BUILD whenever CSS/JS change to force a fresh fetch past any cache. */
-  var BUILD = '20261225pkg5';
+  var BUILD = '20261225quote1';
   var bust = '';
   try {
     var q = new URLSearchParams(window.location.search);
@@ -54,7 +54,7 @@
     return path + sep + qs;
   }
   window.__JSM_WITH_BUST = withBust;
-  ['style.css', 'style-xray-ai-20260909.css', 'style-mobile.css', 'style-entertainment.css', 'style-doc-tools.css', 'style-tools.css', 'style-coupons.css'].forEach(function (path) {
+  ['style.css', 'style-xray-ai-20260909.css', 'style-quote.css', 'style-mobile.css', 'style-entertainment.css', 'style-doc-tools.css', 'style-tools.css', 'style-coupons.css'].forEach(function (path) {
     var link = document.createElement('link');
     link.rel = 'stylesheet';
     link.href = withBust(path);
@@ -125,6 +125,8 @@
     <div id="activePatientCard0" class="active-patient-card active-patient-card--primary active-patient-info-badge" data-slot="0" draggable="false">
       <div class="active-patient-card-head active-patient-badge-dragzone">
         <div class="active-patient-badge-slot-label" data-i18n="activePatient.primaryTitle"></div>
+        <button type="button" class="active-patient-quote-btn" data-act="quote-slot" data-slot="0"
+                data-i18n-title="quote.slotTitle" data-i18n-aria-label="quote.slotTitle">🧾</button>
         <button type="button" class="active-patient-clear-btn" data-act="clear-slot" data-slot="0"
                 data-i18n-aria-label="activePatient.clearPrimaryAria">×</button>
       </div>
@@ -151,6 +153,8 @@
     <div id="activePatientCard1" class="active-patient-card active-patient-card--secondary active-patient-info-badge" data-slot="1" draggable="false">
       <div class="active-patient-card-head active-patient-badge-dragzone">
         <div class="active-patient-badge-slot-label" data-i18n="activePatient.secondaryTitle"></div>
+        <button type="button" class="active-patient-quote-btn" data-act="quote-slot" data-slot="1"
+                data-i18n-title="quote.slotTitle" data-i18n-aria-label="quote.slotTitle">🧾</button>
         <button type="button" class="active-patient-clear-btn" data-act="clear-slot" data-slot="1"
                 data-i18n-aria-label="activePatient.clearSecondaryAria">×</button>
       </div>
@@ -352,6 +356,9 @@
     </div>
     <div class="dash-card" id="card-tools">
       <div>🧰</div><h3 data-i18n="dashboard.card.tools"></h3>
+    </div>
+    <div class="dash-card" id="card-quotation">
+      <div>🧾</div><h3 data-i18n="dashboard.card.quotation"></h3>
     </div>
     <div class="dash-card" id="card-package-plans">
       <div>🦷</div><h3 data-i18n="dashboard.card.packagePlans"></h3>
@@ -2932,6 +2939,12 @@
               style="padding:7px 18px;border-radius:7px;border:none;
                      font-size:13px;font-weight:700;cursor:not-allowed;
                      background:#d1d5db;color:#9ca3af;transition:background .2s,color .2s;" data-i18n="con.billBtn"></button>
+      <button type="button" id="conQuoteBtn"
+              disabled
+              onclick="QUOTE.openFromConsultation()"
+              style="padding:7px 16px;border-radius:7px;border:none;
+                     font-size:13px;font-weight:700;cursor:not-allowed;
+                     background:#d1d5db;color:#9ca3af;transition:background .2s,color .2s;" data-i18n="quote.btn"></button>
       <span class="con-search-hint" data-i18n="con.searchHint"></span>
     </div>
 
@@ -6566,6 +6579,10 @@
               style="background:#fff;color:#1f2937;border:1px solid #d1d5db;
                      padding:4px 10px;border-radius:6px;font-size:12px;font-weight:600;cursor:pointer;"
               data-i18n="bill.btnRefresh"></button>
+      <button type="button" id="billQuoteBtn" onclick="QUOTE.openFromBillPanel()"
+              style="background:#fff;color:#0b5cab;border:1px solid #bcd6fb;
+                     padding:4px 10px;border-radius:6px;font-size:12px;font-weight:700;cursor:pointer;"
+              data-i18n="quote.btn"></button>
       <button id="billPanelClose" data-i18n-aria-label="common.closeAria">×</button>
     </div>
   </div>
@@ -8373,6 +8390,15 @@
   <div id="pkgPlanApp"></div>
 </section>
 
+<!-- ── Price quotations ── -->
+<section id="quotationSection" class="container" style="display:none;" aria-hidden="true">
+  <div id="quoteApp">
+    <div id="quoteView" class="q-view"></div>
+    <div id="quoteLayer"></div>
+    <div id="quoteToast" role="status" aria-live="polite"></div>
+  </div>
+</section>
+
 <section id="docToolsSection" class="container" style="display:none;" aria-hidden="true">
   <div class="top-bar">
     <button type="button" class="back-btn" id="docToolsBack" data-i18n="common.backDashboard"></button>
@@ -8451,7 +8477,8 @@
     'app-mass-broadcast.js?v=20261030loy5',
     'app-rewards.js?v=20261103friendsmany',
     'app-coupons.js?v=20261105xfersearch',
-    'app-package-plan.js?v=20261225pkg5',
+    'app-package-plan.js?v=20261225quote1',
+    'app-quote.js?v=20261225quote1',
     'app-mobile.js?v=20261224mobile8'
   ];
   /* entertainment section is injected inline above the script block */

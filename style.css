@@ -792,6 +792,22 @@ option {
     background: #fff;
 }
 
+.active-patient-quote-btn {
+    width: 20px;
+    height: 20px;
+    margin-left: auto;
+    padding: 0;
+    flex-shrink: 0;
+    border: 1px solid rgba(32, 32, 128, 0.24);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.72);
+    font-size: 11px;
+    line-height: 1;
+    cursor: pointer;
+}
+.active-patient-quote-btn:hover { border-color: #202080; background: #fff; }
+.active-patient-info-badge:not(.is-filled) .active-patient-quote-btn { display: none; }
+
 .active-patient-swap-btn {
     width: 26px;
     height: 66px;

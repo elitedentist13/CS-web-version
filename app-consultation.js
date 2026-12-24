@@ -458,18 +458,15 @@ function initConsultation() {
 }
 
 function setConBillBtn(enabled) {
-    var btn = g('conBillBtn');
-    if (!btn) return;
-    btn.disabled = !enabled;
-    if (enabled) {
-        btn.style.background  = 'var(--primary)';
-        btn.style.color       = '#fff';
-        btn.style.cursor      = 'pointer';
-    } else {
-        btn.style.background  = '#d1d5db';
-        btn.style.color       = '#9ca3af';
-        btn.style.cursor      = 'not-allowed';
-    }
+    // The bill and quotation buttons both need a patient on screen.
+    [['conBillBtn', 'var(--primary)'], ['conQuoteBtn', '#0f766e']].forEach(function (pair) {
+        var btn = g(pair[0]);
+        if (!btn) return;
+        btn.disabled = !enabled;
+        btn.style.background = enabled ? pair[1] : '#d1d5db';
+        btn.style.color      = enabled ? '#fff' : '#9ca3af';
+        btn.style.cursor     = enabled ? 'pointer' : 'not-allowed';
+    });
 }
 
 function openBillFromConsultation() {

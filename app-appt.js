@@ -846,6 +846,7 @@ function persistPendingListBillIdRow(pl, billId, cb) {
         if (cb) cb(true);
         return;
     }
+    if (typeof QUOTE !== 'undefined') QUOTE.onPendingBilled(pl.id, billId, pl.patient_id || billPatId);
     SB.from('pending_bill_items').update({ bill_id: billId }).eq('id', pl.id)
         .then(function () { if (cb) cb(true); })
         .catch(function () { if (cb) cb(true); });
@@ -19897,6 +19898,11 @@ function loadPendingLists(cb) {
         });
         if (!pendingLists.length) {
             pendingIdx = -1;
+        } else if (window.billFocusPendingId &&
+                pendingLists.some(function(pl) { return pl.id === window.billFocusPendingId; })) {
+            var focusId = window.billFocusPendingId;
+            window.billFocusPendingId = null;
+            pendingIdx = pendingLists.findIndex(function(pl) { return pl.id === focusId; });
         } else if (prevListId) {
             var hitId = pendingLists.findIndex(function(pl) { return pl.id === prevListId; });
             pendingIdx = hitId >= 0 ? hitId : 0;
@@ -20287,6 +20293,7 @@ function removeCurrentPendingList() {
             .then(function(r) {
                 if (r.error) { alert(trRepl('appt.msg.error', { MSG: r.error.message })); return; }
                 delete pendingServerSnapshotById[pl.id];
+                if (typeof QUOTE !== 'undefined') QUOTE.onPendingRemoved(pl.id, pl.patient_id || billPatId);
                 doRemove();
             });
         });
@@ -21889,6 +21896,9 @@ function saveBill(doPrint) {
         // Keep the pending list (and its item rows) for unpaid / partial bills.
         // Only drop it once the bill is fully settled.
         if (paid > 0.005 && bal <= 0.005) {
+            if (typeof QUOTE !== 'undefined' && savedBillId) {
+                QUOTE.onPendingBilled(paidPendingId, savedBillId, (linkedPl && linkedPl.patient_id) || billPatId);
+            }
             removePaidPendingList(paidPendingId, afterPendingRemoved);
         } else if (savedBillId && linkedPl) {
             persistPendingListBillIdRow(linkedPl, savedBillId, function () {

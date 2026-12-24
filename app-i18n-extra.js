@@ -378,6 +378,11 @@
             'zh-CN': '无法复制到剪贴板',
             'zh-Hant': '無法複製到剪貼簿'
         },
+        'activePatient.searchDirTitle': {
+            en: 'Search this patient in the directory',
+            'zh-CN': '在患者目录中搜索此患者',
+            'zh-Hant': '在病人目錄中搜尋此病人'
+        },
         'patient.th.patientNoName': { en: 'Patient No. / Name', 'zh-CN': '患者编号 / 姓名', 'zh-Hant': '病人編號 / 姓名' },
         'patient.th.phone': { en: 'Phone', 'zh-CN': '电话', 'zh-Hant': '電話' },
         'patient.th.clinicTag': { en: 'Clinic tag', 'zh-CN': '诊所标签', 'zh-Hant': '診所標籤' },

@@ -713,6 +713,10 @@ option {
     box-shadow: 0 14px 28px rgba(37, 99, 235, 0.16);
 }
 
+.active-patient-dock--dir-search .active-patient-card.is-filled {
+    cursor: pointer;
+}
+
 .active-patient-info-badge.is-filled {
     border-color: #5a5a88;
     box-shadow: 1px 2px 0 rgba(255, 255, 255, 0.85) inset, 2px 4px 8px rgba(32, 32, 128, 0.2);

@@ -2876,6 +2876,11 @@ function showOnly(id, opts) {
     if (id === 'patientSection' && !opts.skipPatientViewReset && typeof patViewSetMode === 'function') {
         patViewSetMode('directory', { skipScroll: true });
     }
+    var dirDock = g('activePatientDock');
+    if (dirDock) {
+        dirDock.classList.toggle('active-patient-dock--dir-search', id === 'patientSection');
+        if (typeof renderActivePatientSlots === 'function') renderActivePatientSlots();
+    }
     syncAppSessionChrome();
     if (id === 'appointmentSection' && typeof webbookRefreshTabBadge === 'function') {
         webbookRefreshTabBadge();
@@ -3968,6 +3973,10 @@ function bindActivePatientBadgeCursor(card) {
             card.style.cursor = 'text';
             return;
         }
+        if (typeof sectionVisible === 'function' && sectionVisible('patientSection')) {
+            card.style.cursor = 'pointer';
+            return;
+        }
         if (ev.target.closest('.active-patient-badge-dragzone')) {
             card.style.cursor = 'grab';
             return;
@@ -4035,6 +4044,13 @@ function renderActivePatientSlot(idx, p) {
     card.setAttribute('data-patient-id', p.id);
     card.setAttribute('data-payload', serializePatientDragPayload(p));
     card.classList.add('is-filled');
+    if (typeof sectionVisible === 'function' && sectionVisible('patientSection')) {
+        card.title = typeof appTr === 'function'
+            ? appTr('activePatient.searchDirTitle')
+            : 'Search this patient in the directory';
+    } else {
+        card.removeAttribute('title');
+    }
     if (typeof YEARLY_PLAN !== 'undefined' && YEARLY_PLAN &&
         typeof YEARLY_PLAN.ensureHostMark === 'function') {
         var planHead = card.querySelector('.active-patient-card-head') || card;
@@ -4324,6 +4340,27 @@ function bindActivePatientCardOnce() {
             activePatientCopyTextToClipboard(allText, function(ok) {
                 activePatientCopyToast(ok ? 'activePatient.copyAllToast' : 'activePatient.copyFailToast');
             });
+        });
+    }
+
+    if (!stack.dataset.dirSearchBound) {
+        stack.dataset.dirSearchBound = '1';
+        stack.addEventListener('click', function(ev) {
+            if (typeof sectionVisible !== 'function' || !sectionVisible('patientSection')) return;
+            if (ev.target.closest('[data-act="clear-slot"]')) return;
+            if (ev.target.closest('[data-act="copy-phone"]') ||
+                ev.target.closest('[data-act="copy-insurance"]') ||
+                ev.target.closest('[data-act="copy-all"]')) return;
+            var sel = window.getSelection ? window.getSelection() : null;
+            if (sel && String(sel.toString() || '').trim()) return;
+            var card = ev.target.closest('.active-patient-card');
+            if (!card || !card.classList.contains('is-filled')) return;
+            var slotIdx = parseInt(card.getAttribute('data-slot') || '0', 10) || 0;
+            var p = activePatientSlots[slotIdx];
+            if (!p || !p.id) return;
+            if (typeof searchPatientDirFromActiveCard === 'function') {
+                searchPatientDirFromActiveCard(p);
+            }
         });
     }
 

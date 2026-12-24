@@ -361,6 +361,19 @@ function patientDirSearchTextFromPatient(p) {
 }
 
 var patientDirScrollActivePending = false;
+/** When set, a directory fetch that misses this id retries once with clinic filter = All. */
+var patientDirEnsurePatientId = null;
+
+function clearPatientDirAdvLockForLiveSearch() {
+    if (patientDirAdvFilterList == null) return;
+    patientDirAdvFilterList = null;
+    var root = document.getElementById('patientViewDirectory');
+    if (root) root.classList.remove('patient-dir-adv-filtered');
+    if (typeof window.PatientAdvancedSearch !== 'undefined' &&
+        typeof window.PatientAdvancedSearch.onDirectoryLiveSearch === 'function') {
+        window.PatientAdvancedSearch.onDirectoryLiveSearch();
+    }
+}
 
 function applyPatientDirSearchQuery(q, patientId) {
     var qEl = g('searchInput');
@@ -369,19 +382,64 @@ function applyPatientDirSearchQuery(q, patientId) {
     var inCache = patientId && (patientListCache || []).some(function (row) {
         return row && String(row.id) === String(patientId);
     });
-    if (cur === q && inCache) {
+    if (cur === q && inCache && patientDirAdvFilterList == null) {
+        patientDirEnsurePatientId = null;
         updatePatientDirActiveRowHighlight();
         scrollPatientDirActiveRowIntoView();
         return;
     }
     qEl.value = q;
     patientDirScrollActivePending = true;
+    clearPatientDirAdvLockForLiveSearch();
     if (typeof schedulePatientDirSearch === 'function') {
         clearTimeout(patientDirSearchTimer);
-        fetchPatients({ resetPage: true });
+        fetchPatients({ resetPage: true, clearAdv: true });
     } else if (typeof fetchPatients === 'function') {
-        fetchPatients({ resetPage: true });
+        fetchPatients({ resetPage: true, clearAdv: true });
     }
+}
+
+/**
+ * Patient directory: click on a filled active-patient card copies that
+ * patient into #searchInput and runs the live search so the row is fetched.
+ */
+function searchPatientDirFromActiveCard(p) {
+    if (!p || !p.id) return;
+    if (typeof sectionVisible === 'function' && !sectionVisible('patientSection')) return;
+    if (typeof patViewSetMode === 'function') {
+        patViewSetMode('directory', { skipScroll: true });
+    }
+    selPatientId = p.id;
+    selPatientClinicTag = p[PATIENT_CLINIC_TAG_FIELD] ||
+        (typeof currentClinicCodeForTagging === 'function'
+            ? currentClinicCodeForTagging()
+            : '');
+    _patientDetailsPatient = p;
+    patientDirEnsurePatientId = String(p.id);
+    var q = patientDirSearchTextFromPatient(p);
+    if (q) {
+        applyPatientDirSearchQuery(q, p.id);
+        updatePatientDirActiveRowHighlight();
+        var searchEl = g('searchInput');
+        if (searchEl && typeof searchEl.focus === 'function') {
+            try { searchEl.focus(); searchEl.select(); } catch (_) {}
+        }
+        return;
+    }
+    if (typeof SB === 'undefined' || !SB.from) return;
+    SB.from('patients')
+        .select('id,patient_no,full_name,chinese_name,phone_number,mobile_phone,' + PATIENT_CLINIC_TAG_FIELD)
+        .eq('id', p.id)
+        .limit(1)
+        .then(function (r) {
+            if (!r.data || !r.data[0]) return;
+            var row = r.data[0];
+            overlayCanonicalPatientFields(p, row);
+            var q2 = patientDirSearchTextFromPatient(row);
+            if (!q2) return;
+            applyPatientDirSearchQuery(q2, row.id);
+            updatePatientDirActiveRowHighlight();
+        });
 }
 
 function syncPatientDirSearchFromActivePatient(p, source) {
@@ -1038,6 +1096,7 @@ function fetchPatients() {
         if (token !== patientDirFetchToken) return;
         if (r.error) {
             console.error(r.error);
+            patientDirEnsurePatientId = null;
             patientListCache = [];
             patientDirTotalCount = 0;
             renderPatients([]);
@@ -1057,6 +1116,21 @@ function fetchPatients() {
         }
         renderPatients(patientListCache);
         refreshPatientDirPaginationUI(false);
+        if (patientDirEnsurePatientId) {
+            var ensureId = String(patientDirEnsurePatientId);
+            var foundEnsure = (patientListCache || []).some(function (row) {
+                return row && String(row.id) === ensureId;
+            });
+            if (!foundEnsure) {
+                var cf = g('patientDirClinicFilter');
+                if (cf && String(cf.value || '').trim()) {
+                    cf.value = '';
+                    fetchPatients({ resetPage: true, clearAdv: true });
+                    return;
+                }
+            }
+            patientDirEnsurePatientId = null;
+        }
         if (qText && patientDirTotalCount === 1 && patientListCache.length === 1) {
             var sole = patientListCache[0];
             if (sole && sole.id &&

@@ -21327,3 +21327,98 @@ button.xm-slot, .xm-slot[role="button"] { appearance: none; -webkit-appearance: 
   .ortho-show-stage { grid-template-columns: 48px minmax(0, 1fr) 48px; }
   .ortho-show-hint { display: none; }
 }
+
+/* ── Dental package plans (app-package-plan.js) ── */
+.pkg-layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 18px; align-items: start; }
+.pkg-list { display: flex; flex-direction: column; gap: 8px; }
+.pkg-item { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 10px 12px; background: #fff; border: 2px solid #e2e8f0; border-radius: 10px; cursor: pointer; font: inherit; }
+.pkg-item:hover { border-color: var(--primary); }
+.pkg-item.active { border-color: var(--primary); background: #f0f7ff; }
+.pkg-item.archived { opacity: .55; }
+.pkg-item strong { font-size: 15px; }
+.pkg-item span { font-size: 13px; color: #334155; overflow-wrap: anywhere; }
+.pkg-item small { font-size: 12px; color: #64748b; }
+.pkg-btn { padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; color: #1e293b; cursor: pointer; font: inherit; font-size: 13px; }
+.pkg-btn:hover { background: #f1f5f9; }
+.pkg-btn-primary, .pkg-btn-primary:hover { background: var(--primary); border-color: var(--primary); color: #fff; }
+.pkg-btn-danger { color: var(--danger); border-color: var(--danger); }
+.pkg-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #475569; cursor: pointer; }
+.pkg-editor { min-width: 0; container-type: inline-size; }
+.pkg-busy { opacity: .6; cursor: progress; }
+.pkg-head { display: flex; gap: 10px; margin-bottom: 14px; }
+.pkg-head label, .pkg-text { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: #64748b; }
+.pkg-code { width: 80px; }
+.pkg-name { flex: 1; min-width: 0; }
+.pkg-text { margin-bottom: 14px; }
+.pkg-rich .doc-rt-toolbar { gap: 5px; padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 8px 8px 0 0; background: #f8fafc; }
+.pkg-rich .doc-rt-btn { padding: 5px 9px; }
+.pkg-rich .doc-rt-select { padding: 4px 6px; max-width: 130px; }
+.pkg-rich .doc-rt-color { width: 34px; height: 28px; }
+.pkg-rich-input { min-height: 40px; max-height: 420px; overflow-y: auto; padding: 8px 10px; border: 1px solid #cbd5e1; border-top: 0; border-radius: 0 0 8px 8px; background: #fff; color: #111; font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.pkg-rich-input:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+.pkg-rich-input:empty::before { content: attr(data-ph); color: #94a3b8; pointer-events: none; }
+.pkg-rich-input ul { list-style: disc; padding-left: 22px; margin: 4px 0; }
+.pkg-rich-input ol { list-style: decimal; padding-left: 22px; margin: 4px 0; }
+.pkg-text-notes .pkg-rich-input { min-height: 100px; }
+.pkg-line.pkg-line-text { grid-template-areas: "move text text text text remove"; }
+.pkg-line-textbody { grid-area: text; min-width: 0; }
+.pkg-line-text .pkg-line-remove { margin-top: 0; }
+.pkg-editor .pkg-combo input[type="text"] { padding-right: 36px; }
+.pkg-drop { position: absolute; top: 1px; right: 1px; bottom: 1px; width: 32px; border: 0; border-left: 1px solid #e2e8f0; border-radius: 0 6px 6px 0; background: #f8fafc; color: #475569; cursor: pointer; }
+.pkg-browse { margin: 10px 0; padding: 10px; border: 1px solid #94a3b8; border-radius: 10px; background: #fff; }
+.pkg-browse-list { max-height: 300px; overflow-y: auto; margin: 8px 0; border: 1px solid #e2e8f0; border-radius: 6px; }
+.pkg-browse-row { display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-bottom: 1px solid #f1f5f9; font-size: 13px; cursor: pointer; }
+.pkg-browse-row:hover { background: #e0efff; }
+.pkg-browse-row span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.pkg-browse-row small { color: #475569; white-space: nowrap; }
+.pkg-browse-foot { display: flex; flex-wrap: wrap; gap: 10px; }
+.pkg-browse-foot button:disabled { opacity: .5; cursor: default; }
+.pkg-actions .pkg-btn[data-act="pdf"]:disabled { opacity: .6; cursor: progress; }
+.pkg-editor input[type="text"], .pkg-editor input[type="number"], .pkg-editor textarea { width: 100%; box-sizing: border-box; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; font-size: 14px; }
+.pkg-lines { display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px; }
+.pkg-line { display: grid; grid-template-columns: 30px minmax(0, 1fr) 72px 110px 110px 32px; grid-template-areas: "move desc qty price amount remove"; gap: 8px; align-items: start; padding: 8px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; }
+.pkg-line-move { grid-area: move; display: flex; flex-direction: column; gap: 4px; }
+.pkg-line-move button { border: 1px solid #cbd5e1; background: #fff; border-radius: 4px; cursor: pointer; font-size: 10px; line-height: 1; padding: 6px 0; }
+.pkg-line-move button:disabled { opacity: .35; cursor: default; }
+.pkg-line-desc { grid-area: desc; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pkg-editor .pkg-line-desc .pkg-line-note { font-size: 12px; padding: 5px 10px; }
+.pkg-line-qty { grid-area: qty; }
+.pkg-line-price { grid-area: price; }
+.pkg-line-qty span, .pkg-line-price span { display: block; font-size: 11px; color: #64748b; }
+.pkg-line-amount { grid-area: amount; text-align: right; font-weight: 700; font-size: 13px; padding-top: 22px; overflow-wrap: anywhere; }
+.pkg-line-remove { grid-area: remove; margin-top: 16px; border: none; background: none; color: var(--danger); cursor: pointer; font-size: 15px; padding: 6px; }
+.pkg-totals { margin: 14px 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.pkg-totals label { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+.pkg-editor .pkg-totals input { width: 230px; }
+.pkg-tools { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px; }
+.pkg-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; position: sticky; bottom: 0; z-index: 5; margin-top: 12px; padding: 10px 0; background: #fff; border-top: 1px solid #e2e8f0; }
+.pkg-combo { position: relative; }
+.pkg-picker { position: absolute; top: calc(100% + 2px); left: 0; right: 0; z-index: 10; max-height: 260px; overflow-y: auto; background: #fff; border: 1px solid #94a3b8; border-radius: 8px; box-shadow: 0 10px 28px rgba(15, 23, 42, .2); }
+.pkg-picker[hidden] { display: none; }
+.pkg-option { display: flex; justify-content: space-between; gap: 12px; padding: 8px 12px; cursor: pointer; font-size: 13px; border-bottom: 1px solid #f1f5f9; }
+.pkg-option:hover, .pkg-option.active { background: #e0efff; }
+.pkg-option.current { font-weight: 700; }
+.pkg-option small { color: #475569; white-space: nowrap; }
+.pkg-nomatch { margin: 0; padding: 8px 12px; font-size: 12px; color: #64748b; }
+.pkg-undo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; padding: 8px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; font-size: 13px; overflow-wrap: anywhere; }
+.pkg-addrow { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.pkg-keys, .pkg-hint { color: #64748b; font-size: 12px; }
+.pkg-check[hidden], .pkg-totals [hidden] { display: none; }
+.pkg-dirty { color: #b45309; font-size: 13px; font-weight: 700; }
+.pkg-empty, .pkg-readonly { color: #64748b; font-size: 14px; }
+.pkg-error { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 12px 14px; margin-bottom: 14px; }
+.pkg-preview { padding: 18px; border: 1px solid #e2e8f0; border-radius: 10px; overflow-x: auto; }
+/* Narrow editor (phones, small laptops): quantity and price drop under the treatment. */
+@container (max-width: 620px) {
+    .pkg-line { grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1fr) 40px; grid-template-areas: "move desc desc remove" "move qty price remove" "move amount amount remove"; }
+    .pkg-line.pkg-line-text { grid-template-areas: "move text text remove"; }
+    .pkg-line-amount { padding-top: 0; }
+    .pkg-line-remove { margin-top: 0; }
+    .pkg-totals { align-items: stretch; }
+    .pkg-totals label { flex-direction: column; align-items: stretch; gap: 4px; }
+    .pkg-editor .pkg-totals input { width: 100%; }
+}
+/* Keep the plan list clear of the floating patient dock where the two would overlap. */
+@media (min-width: 768px) and (max-width: 1660px) {
+    body:has(#activePatientDock:not(.is-collapsed)) #packagePlanSection.container { margin-left: 210px; margin-right: auto; }
+}

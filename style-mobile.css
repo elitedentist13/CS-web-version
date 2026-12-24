@@ -1010,7 +1010,7 @@
 
   /* The tab bar's Home replaces the per-screen "back to dashboard" links */
   body.app-session-active :is(#apptBack, #patientBack, #conBack, #reportBack, #toolsBack,
-    #aiHelperBack, #memoBackBtn, #entertainmentBack, #docToolsBack, #cfgBackBtn,
+    #aiHelperBack, #memoBackBtn, #entertainmentBack, #docToolsBack, #cfgBackBtn, #packagePlanBack,
     #drugSection .back-btn) {
     display: none !important;
   }
@@ -1583,4 +1583,21 @@
   .cal-filter-link { min-height: 36px; min-width: 40px; }
   .queue-remarks-pencil,
   .plusappt-mc-nav { min-width: 36px; min-height: 36px; }
+}
+
+/* ── Dental package plans: one column on phones ── */
+@media screen and (max-width: 767px) {
+  .pkg-layout { grid-template-columns: minmax(0, 1fr); }
+  .pkg-btn, .pkg-check { min-height: 44px; }
+  .pkg-editor input[type="text"], .pkg-editor input[type="number"], .pkg-editor textarea { font-size: 16px; }
+  .pkg-line-remove { min-height: 44px; }
+  .pkg-keys { display: none; }
+  .pkg-option, .pkg-browse-row { min-height: 44px; align-items: center; }
+  .pkg-rich-input { font-size: 16px; }
+  .pkg-rich .doc-rt-btn, .pkg-rich .doc-rt-select { min-height: 36px; }
+  .pkg-rich .doc-rt-sep { display: none; }
+  /* Sits above the tab bar, and above the patient dock when a patient is selected. */
+  .pkg-actions { bottom: var(--mob-nav-h); gap: 8px; }
+  body:not(.mob-no-patient) .pkg-actions { bottom: calc(var(--mob-nav-h) + 52px); }
+  .pkg-line-move button { min-height: 36px; }
 }

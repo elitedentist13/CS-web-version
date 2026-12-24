@@ -2847,6 +2847,7 @@ var SCREENS = [
     'docToolsSection',
     'posterMakerSection',
     'fileTransferSection',
+    'packagePlanSection',
     'sectionConfig'
 ];
 
@@ -3407,6 +3408,10 @@ function openRestoredAppScreen(screen, nav) {
     case 'memoCardsSection':
         showOnly('memoCardsSection');
         if (typeof MEMO_AI !== 'undefined' && typeof MEMO_AI.init === 'function') MEMO_AI.init();
+        break;
+    case 'packagePlanSection':
+        showOnly('packagePlanSection');
+        if (typeof PKGPLAN !== 'undefined') PKGPLAN.open();
         break;
     case 'sectionConfig':
         if (typeof CFG !== 'undefined' && typeof CFG.init === 'function') {
@@ -4507,6 +4512,10 @@ function triggerGlobalRefresh(opts) {
     if (sectionVisible('memoCardsSection') &&
         typeof MEMO_AI !== 'undefined' && typeof MEMO_AI.init === 'function') {
         MEMO_AI.init();
+    }
+
+    if (sectionVisible('packagePlanSection') && typeof PKGPLAN !== 'undefined') {
+        PKGPLAN.refresh();
     }
 
     if (sectionVisible('sectionConfig') &&
@@ -5646,6 +5655,16 @@ document.addEventListener('DOMContentLoaded', function() {
     var toolsBack = g('toolsBack');
     if (toolsBack) toolsBack.addEventListener('click', showDashboard);
 
+    var packagePlanCard = g('card-package-plans');
+    if (packagePlanCard) {
+        packagePlanCard.addEventListener('click', function() {
+            showOnly('packagePlanSection');
+            if (typeof PKGPLAN !== 'undefined') PKGPLAN.open();
+        });
+    }
+    var packagePlanBack = g('packagePlanBack');
+    if (packagePlanBack) packagePlanBack.addEventListener('click', showDashboard);
+
     function wireToolCard(tool, fn) {
         var card = document.querySelector('#toolsSection [data-tool="' + tool + '"]');
         if (card) card.addEventListener('click', fn);
@@ -6288,7 +6307,7 @@ function applyVisibleModuleSectionI18n() {
         'dashboardSection',
         'patientSection', 'reportSection', 'drugSection', 'memoCardsSection',
         'consultationSection', 'sectionConfig', 'appointmentSection', 'aiHelperSection',
-        'toolsSection', 'fileTransferSection'
+        'toolsSection', 'fileTransferSection', 'packagePlanSection'
     ];
     ids.forEach(function(sid) {
         var el = g(sid);

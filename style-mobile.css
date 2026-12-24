@@ -79,10 +79,21 @@
     width: 180px;
   }
 
-  /* ── Tables — horizontal scroll ── */
-  .container table,
-  .tab-pane table,
-  .cfg-pane table {
+  /* ── Tables — scroll the wrapper, keep table layout ── */
+  .tbl-wrap,
+  .queue-wrap,
+  .patient-dir-scroll,
+  .drug-table-wrap,
+  .rx-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
+  }
+  /* Tables without one of those wrappers scroll by themselves. The recall
+     calendar and broadcast list are small, fit as they are, and are left alone. */
+  .container table:not(:where(.tbl-wrap, .queue-wrap, .patient-dir-scroll, .drug-table-wrap, .rx-table-wrap, #rcalContainer, #mbSegList) table),
+  .tab-pane table:not(:where(.tbl-wrap, .queue-wrap, .patient-dir-scroll, .drug-table-wrap, .rx-table-wrap, #rcalContainer, #mbSegList) table),
+  .cfg-pane table:not(:where(.tbl-wrap, .queue-wrap, .patient-dir-scroll, .drug-table-wrap, .rx-table-wrap, #rcalContainer, #mbSegList) table) {
     display: block;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
@@ -145,7 +156,16 @@
     font-size: 10px;
   }
   .app-session-strip-meta {
-    display: none; /* hide centre meta on tiny screens */
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+  }
+  #appStripDate,
+  .app-session-strip-sep {
+    display: none;
   }
   .app-strip-clinic-label {
     display: none;
@@ -341,19 +361,23 @@
   table {
     font-size: 13px;
   }
-  .container table,
-  .tab-pane table,
-  .cfg-pane table,
-  .bill-detail-body table,
-  .report-table-wrap table {
-    display: block;
+  .tbl-wrap,
+  .queue-wrap,
+  .patient-dir-scroll,
+  .bill-detail-body,
+  .report-table-wrap,
+  .drug-table-wrap,
+  .rx-table-wrap {
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
-    min-width: 0;
+    max-width: 100%;
+  }
+  .tbl-wrap.queue-wrap {
+    overflow-x: auto;
+    overflow-y: visible;
   }
   th, td {
     padding: 6px 8px;
-    white-space: nowrap;
   }
 
   /* ── Modals — full width ── */
@@ -382,34 +406,64 @@
     min-width: 80px;
   }
 
-  /* ── Forms — full-width inputs ── */
+  /* ── Forms — full-width inputs, 16px so iOS does not zoom ── */
   .form-group,
   .form-row {
     flex-wrap: wrap;
   }
   .form-control,
+  .login-box input,
+  .login-box select,
+  .appt-clinic-select,
+  .patient-dir-search-input,
+  .patient-dir-clinic-select,
+  #conDoctorSelect,
+  #dashClinicSelect,
+  #dashDoctorSelect {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    font-size: 16px;
+  }
+  #appWorkingClinicSelect {
+    min-height: 32px;
+    font-size: 16px;
+  }
   input[type="text"],
   input[type="number"],
   input[type="date"],
   input[type="email"],
   input[type="tel"],
   input[type="password"],
+  input[type="search"],
   select,
   textarea {
-    width: 100%;
-    min-height: 40px;
-    font-size: 16px; /* prevents iOS auto-zoom on focus */
+    font-size: 16px;
+  }
+  .patient-dir-jump-input,
+  .bill-items-table input,
+  .bill-items-table select {
+    width: auto;
+    min-height: 36px;
   }
 
-  /* ── Buttons — larger touch targets ── */
+  /* ── Buttons — larger primary targets, leave compact chips alone ── */
   .btn,
-  button:not(.lang-toggle-btn):not(.active-patient-dock-toggle) {
-    min-height: 40px;
-    padding-top: 8px;
-    padding-bottom: 8px;
+  .back-btn,
+  .btn-logout,
+  .btn-add,
+  .btn-help,
+  .dash-card,
+  .appt-tab,
+  .con-tab,
+  .patient-view-btn {
+    min-height: 44px;
   }
-  .btn-sm {
-    min-height: 34px;
+  .btn-sm,
+  .queue-refresh-btn,
+  .plusappt-clear-mode-btn {
+    min-height: 36px;
     font-size: 12px;
   }
 
@@ -551,6 +605,982 @@
   }
   .app-strip-clinic-select {
     max-width: 110px;
-    font-size: 9px;
+    font-size: 16px;
   }
+}
+
+/* ────────────────────────────────────────────────────────────────
+   PHONE USABILITY
+   Safe areas, dock, tables, calendar, consultation, bills.
+──────────────────────────────────────────────────────────────── */
+@media screen and (max-width: 767px) {
+  html,
+  html.app-ready {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    overflow-x: hidden !important;
+    max-width: 100%;
+  }
+  html.app-ready body,
+  html.app-ready body.app-session-active,
+  body {
+    /* clip (not hidden/auto) so position:sticky bars still stick to the page */
+    overflow-x: clip !important;
+    overflow-y: visible !important;
+    max-width: 100%;
+    touch-action: manipulation;
+  }
+  body.app-session-active {
+    padding-top: calc(44px + env(safe-area-inset-top, 0px));
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+  .app-session-strip {
+    padding-top: calc(5px + env(safe-area-inset-top, 0px));
+    min-height: calc(44px + env(safe-area-inset-top, 0px));
+  }
+  .app-session-strip {
+    overflow: hidden;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  .app-session-strip-ctrl { display: none; }
+  .app-session-strip-title {
+    max-width: 28%;
+    flex: 0 1 28%;
+  }
+  .app-session-strip-meta {
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+  }
+  .app-strip-clinic-select {
+    font-size: 16px;
+    max-width: 100%;
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .dash-kb-hint { display: none; }
+  .memo-sticky-float-hint { display: none; }
+  .dashboard-context-bar,
+  .dashboard-context-field { width: 100%; }
+  .dashboard-context-hint { font-size: 12px; line-height: 1.4; }
+  .top-bar h1 { max-width: 100%; overflow-wrap: anywhere; }
+
+  .active-patient-dock {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    max-width: 100%;
+  }
+  .active-patient-dock.is-collapsed {
+    min-height: 44px;
+  }
+  body.app-session-active:has(.active-patient-dock.is-collapsed) {
+    padding-bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+  }
+  body.app-session-active:has(.active-patient-dock:not(.is-collapsed)) {
+    padding-bottom: calc(168px + env(safe-area-inset-bottom, 0px));
+  }
+  #appQuickLaunch {
+    bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+    left: calc(12px + env(safe-area-inset-left, 0px));
+  }
+
+  #loginOverlay {
+    align-items: flex-start;
+    padding: calc(16px + env(safe-area-inset-top, 0px)) 12px 24px;
+    overflow-y: auto;
+  }
+  .login-box {
+    max-width: 100%;
+    margin: 0;
+    padding: 22px 16px;
+    box-sizing: border-box;
+  }
+
+  .appt-clinic-bar,
+  .patient-sec-header,
+  .patient-sec-header-actions,
+  .patient-dir-toolbar,
+  .queue-toolbar-actions,
+  .queue-patient-search-bar,
+  .con-patient-banner,
+  .appt-patient-banner {
+    width: 100%;
+  }
+  .appt-clinic-bar { display: grid; grid-template-columns: 1fr; }
+  .appt-clinic-hint { font-size: 12px; line-height: 1.35; }
+  .patient-sec-header { flex-wrap: wrap; }
+  .patient-dir-toolbar { flex-direction: column; align-items: stretch; }
+  .patient-dir-search-input {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+  }
+  .patient-dir-clinic-select { width: 100%; min-width: 0; }
+  .patient-adv-toggle-btn { width: 100%; }
+  .queue-patient-search-bar { flex-wrap: wrap; }
+  .queue-ps-wrap { flex: 1 1 100%; min-width: 0; }
+  .con-tabs, .appt-tabs { overflow-x: auto; flex-wrap: nowrap; }
+  #consultationSection .sec-header > div,
+  #consultationSection .sec-header > div > div {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: 100% !important;
+  }
+  #conDoctorSelect {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .con-banner-sub { flex-wrap: wrap; gap: 8px; }
+  .con-two-col { grid-template-columns: 1fr; }
+  .con-note-col, .con-drug-col { padding: 12px; }
+
+  .patient-dir-actions { flex-wrap: wrap; }
+
+  #calBody { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .gcal-wrap {
+    min-width: 680px;
+    height: calc(100dvh - 210px);
+    min-height: 420px;
+  }
+
+  #billPanel {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+  #billPanel .bill-body { padding: 12px; }
+  .bill-step-tabs { overflow-x: auto; }
+  .bill-step-tab { min-width: 88px; min-height: 44px; }
+
+  .modal-dialog,
+  .cfg-print-modal__box,
+  .cfg-confirm-box {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+  .patient-adv-grid { grid-template-columns: 1fr; }
+  .patient-adv-field-wide { grid-column: auto; }
+
+  .lang-toggle--login {
+    width: 100%;
+    display: flex;
+  }
+  .lang-toggle--login .lang-toggle-btn {
+    flex: 1 1 0;
+    min-height: 44px;
+    padding: 8px 6px;
+    font-size: 13px;
+  }
+  .top-bar-right .lang-toggle {
+    width: 100%;
+    display: flex;
+  }
+  .top-bar-right .lang-toggle-btn {
+    flex: 1 1 0;
+    min-height: 40px;
+  }
+
+  .patient-sec-header-actions {
+    width: 100%;
+    margin-left: 0;
+  }
+  .patient-sec-header-actions .btn-add {
+    flex: 1 1 auto;
+  }
+  .patient-dir-pager {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .patient-dir-pager-actions {
+    width: 100%;
+    display: flex;
+  }
+  .patient-dir-jump-label {
+    flex: 1 0 100%;
+  }
+  .patient-dir-jump-input {
+    flex: 1 1 72px;
+    min-width: 0;
+    width: auto;
+    min-height: 44px;
+  }
+  .patient-dir-page-btn,
+  .patient-dir-page-size-select {
+    min-height: 44px;
+  }
+
+  .con-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .con-tab { flex-shrink: 0; }
+  .con-search-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .con-search-bar > div {
+    width: 100%;
+    flex-direction: column !important;
+  }
+  .con-search-bar .ps-wrap {
+    max-width: none !important;
+    width: 100%;
+  }
+  #conPsInput,
+  #conPsClinicFilter {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 44px;
+    font-size: 16px;
+  }
+  #conBillBtn {
+    width: 100%;
+    min-height: 44px;
+  }
+  .con-search-hint { white-space: normal; }
+  .con-patient-banner,
+  .appt-patient-banner {
+    padding: 12px;
+  }
+  .con-banner-left {
+    width: 100%;
+    align-items: flex-start;
+  }
+  .con-banner-name { font-size: 18px; }
+  .con-banner-sub { gap: 8px 12px; font-size: 12px; }
+
+  .rpt-tab-bar {
+    flex-direction: column;
+    overflow: visible;
+    gap: 12px;
+  }
+  .rpt-tab-group { min-width: 0; width: 100%; }
+  .rpt-tab-group-btns .cfg-nav-item {
+    min-height: 40px;
+  }
+  #rptFrom, #rptTo,
+  #rptMiFromYear, #rptMiFromMonth, #rptMiToYear, #rptMiToMonth {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  .cal-title { min-width: 0; }
+  .cal-nav button {
+    width: 44px;
+    height: 44px;
+  }
+  .cal-toolbar-actions { justify-content: flex-start; }
+  .ar-records-layout {
+    flex-direction: column;
+    flex-wrap: wrap;
+  }
+  .ar-records-sidebar {
+    flex: 1 1 auto;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  #drugSection {
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+  .drug-topbar {
+    flex-wrap: wrap;
+    padding: 10px;
+    position: static;
+  }
+  .drug-topbar-actions { width: 100%; }
+  .drug-topbar-actions .btn-add { flex: 1 1 auto; }
+  .drug-layout {
+    height: auto;
+    min-height: calc(100dvh - 180px);
+  }
+  .drug-search-wrap input {
+    min-height: 44px;
+    font-size: 16px;
+  }
+
+  #sectionConfig {
+    padding: 0;
+    min-height: calc(100dvh - 96px);
+  }
+  #billPanel {
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  #billPanelClose {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  #billPanel .bill-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  #billPanel .bill-header > div {
+    flex-wrap: wrap;
+  }
+
+  .ai-helper-shell,
+  .memo-module,
+  #toolsSection,
+  #entertainmentSection {
+    max-width: 100%;
+  }
+}
+
+
+/* ────────────────────────────────────────────────────────────────
+   PHONE APP LAYOUT
+   Bottom tab bar, card lists, compact headers. Pairs with app-mobile.js.
+──────────────────────────────────────────────────────────────── */
+#mobNav { display: none; }
+
+/* "screen" keeps these off paper: an A4 page is narrower than 767px. */
+@media screen and (max-width: 767px) {
+  :root {
+    --mob-nav-h: calc(56px + env(safe-area-inset-bottom, 0px));
+    --mob-strip-h: calc(44px + env(safe-area-inset-top, 0px));
+  }
+
+  /* ── Bottom tab bar ── */
+  body.app-session-active #mobNav {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: var(--mob-nav-h);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    box-sizing: border-box;
+    background: #fff;
+    border-top: 1px solid #e2e8f0;
+    box-shadow: 0 -2px 12px rgba(15, 23, 42, 0.08);
+    z-index: 850;
+  }
+  .mob-nav-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    border-top: 3px solid transparent;
+    background: none;
+    color: #64748b;
+    font: 700 11px/1.1 inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .mob-nav-btn:active { background: #f1f5f9; }
+  .mob-nav-btn.active { color: #0084ff; border-top-color: #0084ff; background: #f0f7ff; }
+  .mob-nav-icon { font-size: 20px; line-height: 1; }
+
+  body.app-session-active {
+    padding-bottom: calc(var(--mob-nav-h) + 8px) !important;
+  }
+  body.app-session-active:not(.mob-no-patient) {
+    padding-bottom: calc(var(--mob-nav-h) + 52px) !important;
+  }
+  body.app-session-active:not(.mob-no-patient):has(.active-patient-dock:not(.is-collapsed)) {
+    padding-bottom: calc(var(--mob-nav-h) + 168px) !important;
+  }
+
+  /* ── Patient dock sits above the tab bar, hidden while empty ── */
+  .active-patient-dock {
+    bottom: var(--mob-nav-h) !important;
+    padding-bottom: 0;
+  }
+  body.mob-no-patient .active-patient-dock:not(:has(#activePatientTransferDock:not([hidden]))) {
+    display: none !important;
+  }
+  .active-patient-dock-toggle {
+    bottom: calc(var(--mob-nav-h) + 8px) !important;
+    width: 30px;
+    height: 30px;
+  }
+
+  /* The tab bar's Home replaces the per-screen "back to dashboard" links */
+  body.app-session-active :is(#apptBack, #patientBack, #conBack, #reportBack, #toolsBack,
+    #aiHelperBack, #memoBackBtn, #entertainmentBack, #docToolsBack, #cfgBackBtn,
+    #drugSection .back-btn) {
+    display: none !important;
+  }
+
+  /* ── Quick actions: sheet above the tab bar ── */
+  #appQuickLaunch {
+    left: 8px;
+    right: 8px;
+    bottom: calc(var(--mob-nav-h) + 8px) !important;
+    align-items: stretch;
+  }
+  body.app-session-active #appQuickLaunch .ql-toggle-btn { display: none; }
+  /* The empty, stretched wrapper must never catch taps meant for the page */
+  #appQuickLaunch,
+  #appQuickLaunch.ql-elevated { pointer-events: none; }
+  #appQuickLaunch:not(.ql-open) .ql-menu { pointer-events: none; visibility: hidden; }
+  #appQuickLaunch .ql-menu {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    min-width: 0;
+    max-height: 62dvh;
+    overflow-y: auto;
+    margin: 0;
+    padding: 12px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    box-shadow: 0 10px 40px rgba(15, 23, 42, 0.3);
+    box-sizing: border-box;
+  }
+  #appQuickLaunch .ql-item { min-height: 48px; min-width: 0; text-align: left; }
+  #appQuickLaunch .ql-item-label { white-space: normal; }
+  #appQuickLaunch .ql-item-kbd,
+  #appQuickLaunch .ql-separator { display: none; }
+
+  /* ── Team chat: small button in the top strip, full-width window ── */
+  body.app-session-active .app-session-strip { padding-right: 48px; }
+  body.app-session-active .bc-trigger-btn {
+    top: calc(env(safe-area-inset-top, 0px) + 6px);
+    bottom: auto;
+    right: 8px;
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+    z-index: 860;
+  }
+  .bc-window {
+    left: 8px !important;
+    right: 8px !important;
+    top: auto !important;
+    bottom: calc(var(--mob-nav-h) + 8px) !important;
+    width: auto !important;
+    height: min(520px, calc(100dvh - 140px));
+  }
+
+  /* ── Dashboard ── */
+  .dashboard-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .dash-card { padding: 14px 4px; font-size: 26px; min-width: 0; }
+  .dash-card h3 { font-size: 11px; line-height: 1.25; overflow-wrap: anywhere; }
+  .dashboard-context-bar { display: grid; grid-template-columns: 1fr 1fr; }
+  .dashboard-context-field { min-width: 0; }
+  .dashboard-context-hint { display: none; }
+
+  /* ── Appointment header: scope pickers side by side, sticky tabs ── */
+  #apptPatientBanner.appt-patient-banner--no-patient { display: none; }
+  .appt-patient-banner { margin-bottom: 8px; padding: 10px 12px; }
+  .appt-clinic-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    grid-auto-flow: column;
+    gap: 2px 8px;
+    margin: 0 0 8px;
+    padding: 8px;
+  }
+  .appt-clinic-bar .appt-clinic-hint { display: none; }
+  .appt-clinic-bar .appt-clinic-select { min-width: 0 !important; }
+  #appointmentSection .appt-tabs {
+    position: sticky;
+    top: var(--mob-strip-h);
+    z-index: 90;
+    gap: 6px;
+    margin: 0 -10px 10px;
+    padding: 8px 10px;
+    background: #fff;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  #appointmentSection .appt-tab {
+    margin: 0;
+    min-height: 38px;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+    background: #f8fafc;
+  }
+  #appointmentSection .appt-tab.active { background: #0084ff; border-color: #0084ff; color: #fff; }
+
+  [data-i18n="appt.queueHint"],
+  #queueClearModeBtn,
+  #todayClearModeBtn { display: none !important; }
+  .queue-toolbar-actions,
+  .appt-toolbar-actions {
+    display: flex;
+    flex-wrap: wrap;
+    flex-shrink: 1;
+    width: 100%;
+    min-width: 0;
+  }
+  .appt-memo-host { min-width: 0; max-width: 100%; width: 100%; }
+
+  /* ── Queue / Today: one card per appointment ── */
+  #tab-queue .queue-wrap { --queue-fit-scale: 1 !important; }
+  #tab-queue .queue-wrap,
+  #tab-today .today-wrap { overflow: visible; max-height: none; border: 0; box-shadow: none; }
+  #tab-queue table.queue-tbl.queue-tbl,
+  #tab-today table.today-tbl.today-tbl {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+    background: transparent;
+  }
+  #tab-queue table.queue-tbl > :is(colgroup, thead),
+  #tab-today table.today-tbl > :is(colgroup, thead) { display: none !important; }
+  #tab-queue table.queue-tbl > tbody,
+  #tab-today table.today-tbl > tbody { display: block; }
+  #tab-queue table.queue-tbl > tbody > tr,
+  #tab-today table.today-tbl > tbody > tr {
+    display: grid;
+    align-items: center;
+    gap: 6px 8px;
+    margin-bottom: 10px;
+    padding: 10px;
+    background: #fff;
+    border: 1px solid #dbe3ee;
+    border-radius: 12px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.07);
+  }
+  #tab-queue table.queue-tbl.queue-tbl > tbody > tr > td,
+  #tab-today table.today-tbl.today-tbl > tbody > tr > td {
+    width: auto !important;
+    height: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    text-align: left;
+    white-space: normal !important;
+    overflow: visible;
+    font-size: 13px;
+  }
+  #tab-queue .queue-wrap tr.appt-list-row-selected,
+  #tab-today tr.appt-list-row-selected { background: #e8f4ff; border-color: #60a5fa; }
+  #tab-queue .queue-wrap tr.queue-row-billed { background: #dbeafe; }
+  #tab-queue .queue-wrap tr.queue-row-paid { background: #d1fae5; }
+  #tab-queue .queue-wrap tr.queue-row-finished { background: #ede9fe; }
+  #todayBody tr.today-row-noshow { background: #fde8e8 !important; }
+
+  #tab-queue table.queue-tbl > tbody > tr {
+    grid-template-columns: 34px auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "seq name    name    name    status"
+      "seq patno   time    arrived arrived"
+      "treat   treat   treat   treat   treat"
+      "alert   alert   alert   alert   alert"
+      "remarks remarks remarks remarks remarks"
+      "actions actions actions actions actions";
+  }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(1) { grid-area: seq; align-self: start; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(2) { grid-area: patno; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(3) { grid-area: name; font-size: 16px !important; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(4) { grid-area: treat; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(5) { grid-area: alert; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(6) { grid-area: time; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(7) { display: none; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(8) { grid-area: arrived; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(9) { grid-area: remarks; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(10) { grid-area: status; justify-self: end; align-self: start; }
+  #tab-queue table.queue-tbl > tbody > tr > td:nth-child(11) { grid-area: actions; }
+  #tab-queue table.queue-tbl > tbody > tr > td:is(:nth-child(6), :nth-child(8))::before {
+    content: attr(data-label) " ";
+    font-size: 11px;
+    color: #94a3b8;
+  }
+  #tab-queue .queue-arrived-stack {
+    display: inline-flex;
+    flex-direction: row;
+    align-items: center;
+    gap: 6px;
+  }
+  #tab-queue .queue-arrived-time { display: inline; }
+  #tab-queue .action-wrap,
+  #tab-queue .action-wrap > .action-btn { width: 100%; }
+
+  #tab-today table.today-tbl > tbody > tr {
+    grid-template-columns: auto auto minmax(0, 1fr);
+    grid-template-areas:
+      "time    time     status"
+      "name    name     name"
+      "patno   duration duration"
+      "treat   treat    treat"
+      "alert   alert    alert"
+      "remarks remarks  remarks"
+      "actions actions  actions";
+  }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(1) { grid-area: time; }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(2) { grid-area: patno; }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(3) { grid-area: name; font-size: 16px !important; }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(4) { grid-area: treat; }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(5) { grid-area: alert; }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(6) { grid-area: remarks; }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(7) { grid-area: duration; }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(8) { grid-area: status; justify-self: end; }
+  #tab-today table.today-tbl > tbody > tr > td:nth-child(9) { grid-area: actions; }
+  #tab-today .today-action-wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+  #tab-today .today-action-wrap > button { flex: 1 1 0; margin: 0; }
+
+  :is(#tab-queue, #tab-today) table.appt-tbl > tbody > tr > td[data-empty]:is(.appt-alert-cell) { display: none; }
+  :is(#tab-queue, #tab-today) table.appt-tbl > tbody > tr > td[colspan] { grid-column: 1 / -1; text-align: center; }
+  :is(#tab-queue, #tab-today) .appt-treat-inline { width: 100%; min-width: 0; font-size: 16px; }
+
+  /* Row action menu becomes a bottom sheet */
+  .action-drop.open,
+  .action-drop.action-drop--portal {
+    top: auto !important;
+    left: 8px !important;
+    right: 8px !important;
+    bottom: calc(var(--mob-nav-h) + 8px) !important;
+    width: auto !important;
+    max-width: none !important;
+    max-height: 65dvh;
+    overflow-y: auto;
+    border-radius: 16px;
+    box-shadow: 0 0 0 100vmax rgba(15, 23, 42, 0.35), 0 10px 40px rgba(15, 23, 42, 0.3);
+  }
+  .action-drop .action-item { min-height: 48px; font-size: 15px; box-sizing: border-box; }
+
+  /* ── Patient directory: one card per patient ── */
+  .patient-dir-scroll { overflow: visible; max-height: none; }
+  table.patient-dir-table.patient-dir-table { display: block; width: 100% !important; min-width: 0 !important; }
+  table.patient-dir-table > :is(colgroup, thead) { display: none !important; }
+  table.patient-dir-table > tbody { display: block; }
+  #patientTableBody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 10px;
+    margin-bottom: 10px;
+    padding: 12px;
+    background: #fff;
+    border: 1px solid #dbe3ee;
+    border-radius: 12px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.07);
+  }
+  #patientTableBody > tr.patient-dir-row-kbd { background: #f5f9ff; }
+  #patientTableBody > tr.patient-dir-row-active { background: #e8f2ff; border-color: #2563eb; }
+  #patientTableBody > tr > td {
+    min-width: 0;
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  #patientTableBody > tr > td[data-empty] { display: none; }
+  #patientTableBody > tr > td:is(:nth-child(1), :nth-child(7), :nth-child(9), [colspan]) { grid-column: 1 / -1; }
+  #patientTableBody > tr > td:not(:is(:nth-child(1), :nth-child(9), [colspan]))::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #94a3b8;
+  }
+  #patientTableBody .patient-dir-actions { display: flex; flex-wrap: nowrap; gap: 6px; }
+  #patientTableBody .patient-dir-actions > .pd-act { flex: 1 1 0; min-width: 0; }
+  #patientTableBody .patient-dir-actions > .patient-dir-more { flex: 0 0 44px; }
+  #patientTableBody .pd-act--more { width: 44px; }
+
+  /* ── Records / Recall / RSVP / Web bookings: label + value cards ── */
+  :is(#arTable, #recallTable, #rsvpTable, #wbTable) {
+    display: block;
+    width: 100% !important;
+    min-width: 0 !important;
+  }
+  :is(#arTable, #recallTable, #rsvpTable, #wbTable) > :is(colgroup, thead) { display: none !important; }
+  :is(#arTable, #recallTable, #rsvpTable, #wbTable) > tbody { display: block; }
+  :is(#arTable, #recallTable, #rsvpTable, #wbTable) > tbody > tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 6px 10px;
+    margin-bottom: 8px;
+    padding: 10px;
+    border: 1px solid #dbe3ee;
+    border-radius: 12px;
+  }
+  :is(#arTable, #recallTable, #rsvpTable, #wbTable) > tbody > tr > td {
+    width: auto !important;
+    min-width: 0 !important;
+    max-width: none !important;
+    padding: 0 !important;
+    border: 0 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  :is(#arTable, #recallTable, #rsvpTable, #wbTable) > tbody > tr > td[colspan] { grid-column: 1 / -1; }
+  :is(#arTable, #recallTable, #rsvpTable, #wbTable) > tbody > tr > td[data-empty] { display: none; }
+  :is(#arTable, #recallTable, #rsvpTable, #wbTable) > tbody > tr > td[data-label]:not([data-label=""])::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #94a3b8;
+  }
+
+  /* ── Day planner: calendar on top, one doctor column at a time ── */
+  .plusappt-layout { flex-direction: column; align-items: stretch; gap: 8px; }
+  .plusappt-sidebar { flex: 0 0 auto; width: 100%; max-width: 100%; }
+  .plusappt-sidebar-toggle-btn,
+  #tab-plusappt.plusappt-sidebar-hidden .plusappt-sidebar-toggle-btn {
+    width: 100%;
+    min-height: 36px;
+    margin: 0;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+  }
+  .plusappt-main { width: 100%; }
+  .plusappt-dr-col { flex: 0 0 88%; min-width: 88%; }
+  .plusappt-schedule-wrap--col { max-height: 65dvh; }
+  .plusappt-mc-day { min-height: 36px; }
+  /* Narrow columns: patient name matters more than the number */
+  #tab-plusappt .plusappt-th-patno,
+  #tab-plusappt .plusappt-patno-cell { display: none; }
+
+  /* ── Records ── */
+  .ar-records-layout { align-items: stretch; flex-wrap: nowrap; }
+  .ar-records-main { flex: 1 1 auto; width: 100%; min-width: 0; }
+  .ar-records-filter-bar,
+  .ar-records-status-pills,
+  .ar-records-clinic-doctor-row {
+    display: flex;
+    flex-wrap: wrap;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .ar-records-clinic-doctor-row select { flex: 1 1 100%; min-width: 0; max-width: 100%; }
+
+  /* ── Mass broadcast ── */
+  .mb-layout { flex-direction: column; align-items: stretch; }
+  .mb-side,
+  .mb-side-org {
+    position: static;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    height: auto;
+    max-height: 48dvh;
+    min-height: 0;
+    overflow-y: auto;
+    box-sizing: border-box;
+  }
+  .mb-main { width: 100%; min-width: 0; }
+  .mb-control-grid { grid-template-columns: minmax(0, 1fr); }
+
+  /* ── Reports ── */
+  #reportSection * { min-width: 0; }
+  #rptTableWrap { overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+  #rptTableWrap table { min-width: max-content; }
+  .rpt-tab-bar { gap: 6px; }
+  .rpt-tab-group-btns { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 6px; }
+  .rpt-tab-group-btns .cfg-nav-item { flex: 0 0 auto; }
+
+  /* ── Consultation patient search (all sub-tabs) ── */
+  #consultationSection .ps-wrap {
+    flex: 1 1 100%;
+    width: 100% !important;
+    max-width: none !important;
+  }
+  #consultationSection .ps-wrap > input[type="text"] {
+    width: 100% !important;
+    min-height: 44px;
+    box-sizing: border-box;
+    font-size: 16px;
+  }
+  #consultationSection select[id^="conPsClinicFilter"] { width: 100%; min-height: 44px; font-size: 16px; }
+  #xrayFilterSearch { min-height: 44px; }
+
+  /* ── Settings: one swipeable row of pages ── */
+  .cfg-sidebar {
+    position: sticky;
+    top: var(--mob-strip-h);
+    z-index: 20;
+    flex-wrap: nowrap;
+  }
+  .cfg-pane { min-width: 0; }
+  .cfg-pane table { display: block; max-width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .cfg-pane-header { flex-wrap: wrap; gap: 8px; }
+
+  /* ── Dialogs: nearly full width, large close button ── */
+  .modal-box {
+    width: calc(100% - 12px);
+    max-width: calc(100% - 12px);
+    margin: calc(8px + env(safe-area-inset-top, 0px)) auto calc(24px + env(safe-area-inset-bottom, 0px));
+    padding: 18px 14px;
+    box-sizing: border-box;
+  }
+  .modal-box .mclose {
+    top: 6px;
+    right: 6px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .modal-box h2,
+  .modal-box h3 { padding-right: 40px; }
+  .xray-lightbox-box {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-height: 100dvh;
+    margin: 0 auto;
+    border-radius: 0;
+    resize: none;
+  }
+
+  /* ── Bill items: one card per line item ── */
+  table.bill-items-table { display: block; width: 100%; min-width: 0; }
+  table.bill-items-table > thead { display: none; }
+  #billItemsBody { display: block; }
+  #billItemsBody > tr {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: end;
+    gap: 6px 8px;
+    margin-bottom: 8px;
+    padding: 10px;
+    border: 1px solid #dbe3ee;
+    border-radius: 10px;
+  }
+  .bill-items-table #billItemsBody > tr > td {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    padding: 0;
+    border: 0;
+    text-align: left !important;
+  }
+  .bill-items-table #billItemsBody > tr > td:is(:first-child, [colspan]) { grid-column: 1 / -1; }
+  .bill-items-table #billItemsBody > tr > td:last-child:not(:first-child) { justify-self: end; }
+  .bill-items-table #billItemsBody > tr > td:not(:first-child):not(:last-child)::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #94a3b8;
+  }
+  .bill-items-table #billItemsBody input,
+  .bill-items-table #billItemsBody select,
+  .bill-items-table #billItemsBody .bill-qty-input {
+    width: 100% !important;
+    max-width: none;
+    min-width: 0;
+    min-height: 40px;
+    box-sizing: border-box;
+    font-size: 16px !important;
+  }
+
+  /* ── Dashboard: one-line account row, memo notes listed below the grid ── */
+  .dashboard-float-shell { min-height: 0; margin-top: 10px; }
+  .memo-sticky-dock.memo-sticky-dock-overlay {
+    /* !important: app-memo-ai.js sets position and size inline */
+    position: static !important;
+    transform: none !important;
+    min-height: 0;
+    width: auto !important;
+    height: auto !important;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 12px;
+  }
+  .memo-sticky-dock .memo-sticky-note {
+    position: relative;
+    left: auto !important;
+    top: auto !important;
+    width: 100% !important;
+    height: auto !important;
+    max-height: 180px;
+    pointer-events: auto;
+  }
+  .memo-sticky-dock .memo-sticky-draghead { touch-action: auto; }
+  .memo-sticky-dock .memo-sticky-resize-handle { display: none; }
+  #dashboardSection .top-bar-right { flex-wrap: wrap; gap: 6px; }
+  #dashboardSection #userBadge {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 0;
+    min-width: 0;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  #dashboardSection #userBadge .role-tag { display: none; }
+  #dashboardSection :is(.btn-help, .btn-logout) { flex: 0 0 auto; min-height: 40px; padding: 6px 12px; }
+
+  /* ── Appointment screens: get to the list sooner ── */
+  #tab-queue .toolbar > div:first-child { display: none; }
+  #appointmentSection .appt-shared-memo-bar { padding: 4px 8px 6px; }
+  #appointmentSection .appt-shared-memo-input { height: 40px; min-height: 40px; }
+  #tab-queue .queue-toolbar-actions { align-items: center; gap: 6px; }
+  #queueUpdatedAt { font-size: 10px; }
+  :is(#tab-queue, #tab-today) .queue-patient-search-bar { margin: 8px 0; padding: 8px; }
+  :is(#tab-queue, #tab-today) .queue-ps-label { display: none; }
+  .appt-dr-filter-host { margin-bottom: 8px; }
+  .appt-dr-filter-bar { flex-wrap: nowrap; overflow-x: auto; gap: 8px; padding: 6px 8px; }
+  .appt-dr-filter-label { display: none; }
+  .appt-dr-filter-bar > * { flex: 0 0 auto; }
+  .appt-dr-filter-chips { display: flex; flex-wrap: nowrap; gap: 6px; }
+  .appt-dr-filter-chips > * { flex: 0 0 auto; white-space: nowrap; }
+
+  /* ── Patient banners: name, number, DOB, phone, balance, alerts ── */
+  #appointmentSection .appt-banner-patient-info .con-banner-left > span:first-child,
+  #consultationSection .con-banner-left > span:first-child,
+  .rw-banner-guide,
+  #apptBannerAddressWrap,
+  #apptBannerEmailWrap,
+  #apptBannerHkidWrap,
+  #apptPatientBanner .con-banner-sub > span:has(> #apptBannerToday),
+  #apptPatientBanner .con-banner-sub > span:has(> #apptBannerDoctor) { display: none !important; }
+  #apptPatientBanner .con-banner-sub { gap: 6px 10px; }
+  .con-patient-banner .con-banner-name { font-size: 17px; }
+
+  /* ── Consultation header ── */
+  #consultationSection .sec-header h2 { margin: 0 0 4px; font-size: 18px; }
+  #consultationSection .con-tabs {
+    position: sticky;
+    top: var(--mob-strip-h);
+    z-index: 90;
+    background: #fff;
+  }
+
+  .active-patient-collapsed-no { writing-mode: horizontal-tb; max-height: none; padding: 2px 6px; }
+  #patientTableBody .patient-dir-name-cell br { display: none; }
+  .patient-dir-jump-label { flex: 0 0 auto; align-self: center; }
+  .patient-dir-pager-actions .patient-dir-jump-label { flex: 0 0 auto; }
+
+  #billPanel .bill-header { padding: 10px 14px; }
+  #billPanel .bill-header h2 { font-size: 18px; }
+
+  .ar-mini-cal .plusappt-mc-day,
+  .plusappt-sidebar .plusappt-mc-day { aspect-ratio: auto; height: 36px; min-height: 0; }
+  #arRecordsSidebarToggle,
+  #tab-plusappt .plusappt-sidebar-toggle-btn {
+    width: auto !important;
+    min-width: 64px;
+    align-self: flex-end;
+  }
+
+  /* ── Finger-sized targets ── */
+  :is(.pd-act, .mb-btn, .mb-mode-btn, .toggle-btn, .cal-hist-btn, .action-btn, .btn-sm,
+      .ar-filter-btn, .rsvp-summary-chip, .wb-subtab, .wb-refresh-btn, .drug-cat-pill,
+      .appt-task-pill, .rcal-nav, #calTodayBtn) {
+    min-height: 40px;
+  }
+  .cal-filter-link { min-height: 36px; min-width: 40px; }
+  .queue-remarks-pencil,
+  .plusappt-mc-nav { min-width: 36px; min-height: 36px; }
 }

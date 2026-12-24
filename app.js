@@ -3489,10 +3489,11 @@ var ACTIVE_PATIENT_COLLAPSE_LS = 'active_patient_dock_collapsed_v1';
 
 function isActivePatientDockCollapsed() {
     try {
-        return localStorage.getItem(ACTIVE_PATIENT_COLLAPSE_LS) === '1';
-    } catch (_) {
-        return false;
-    }
+        var stored = localStorage.getItem(ACTIVE_PATIENT_COLLAPSE_LS);
+        if (stored === '1') return true;
+        if (stored === '0') return false;
+    } catch (_) {}
+    return (window.innerWidth || 0) > 0 && (window.innerWidth || 0) <= 767;
 }
 
 function activePatientDockCollapsedName(p) {

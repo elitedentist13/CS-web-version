@@ -11,11 +11,18 @@
 <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%20%3Cdefs%3E%20%3CradialGradient%20id%3D%22gold%22%20cx%3D%2238%25%22%20cy%3D%2238%25%22%20r%3D%2265%25%22%3E%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23fff7c0%22%2F%3E%20%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%23ffe135%22%2F%3E%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23f0b800%22%2F%3E%20%3C%2FradialGradient%3E%20%3C%2Fdefs%3E%20%3Ccircle%20cx%3D%2216%22%20cy%3D%2216%22%20r%3D%2215%22%20fill%3D%22url(%23gold)%22%20stroke%3D%22%23E6A800%22%20stroke-width%3D%220.8%22%2F%3E%20%3Ctext%20x%3D%2216%22%20y%3D%2221.5%22%20font-size%3D%2219%22%20text-anchor%3D%22middle%22%20dominant-baseline%3D%22middle%22%20font-family%3D%22Segoe%20UI%20Emoji%2C%20Apple%20Color%20Emoji%2C%20Noto%20Color%20Emoji%2C%20sans-serif%22%3E%26%23127820%3B%3C%2Ftext%3E%20%3C%2Fsvg%3E">
 <link rel="icon" type="image/svg+xml" href="favicon.svg">
 <link rel="shortcut icon" href="favicon.svg">
-<link rel="apple-touch-icon" href="favicon.svg">
+<link rel="apple-touch-icon" href="icons/app-icon-180.png">
+<!-- Add to Home Screen: opens full screen without browser bars -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Banana">
 <script>
 (function () {
   /* Bump BUILD whenever CSS/JS change to force a fresh fetch past any cache. */
-  var BUILD = '20261224plan';
+  var BUILD = '20261224mobile8';
   var bust = '';
   try {
     var q = new URLSearchParams(window.location.search);
@@ -1092,6 +1099,7 @@
     </div>
   </div>
 
+  <div class="patient-dir-scroll">
   <table class="patient-dir-table">
     <thead>
       <tr>
@@ -1108,6 +1116,7 @@
     </thead>
     <tbody id="patientTableBody"></tbody>
   </table>
+  </div>
   </div><!-- /patientViewDirectory -->
 
   <div id="patientViewDashboard" class="patient-view-pane" role="tabpanel" hidden>
@@ -8370,7 +8379,7 @@
     'app-i18n-extra.js?v=20261224plan',
     'app-login-log.js',
     'app-admin-verify.js',
-    'app.js?v=20261224plan',
+    'app.js?v=20261224mobile8',
     'app-yearly-plan.js',
     'app-doc-editor.js',
     'app-program-settings.js?v=20261001hist7',
@@ -8429,7 +8438,8 @@
     'app-webbook-roster.js',
     'app-mass-broadcast.js?v=20261030loy5',
     'app-rewards.js?v=20261103friendsmany',
-    'app-coupons.js?v=20261105xfersearch'
+    'app-coupons.js?v=20261105xfersearch',
+    'app-mobile.js?v=20261224mobile8'
   ];
   /* entertainment section is injected inline above the script block */
   for (var i = 0; i < files.length; i++) {

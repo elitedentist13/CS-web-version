@@ -1,0 +1,24 @@
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const out = {};
+const $ = s => document.querySelector(s);
+const shown = s => { const e = $(s); return !!(e && e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden'); };
+const historyBefore = history.length;
+
+out.tabBarCreated = !!$('#mobNav');
+$('#card-appointment').click(); await wait(1500);
+out.queueIsTable = getComputedStyle($('table.queue-tbl tbody tr')).display;
+out.queueHeaderShown = shown('table.queue-tbl thead th');
+out.cellsLabelled = document.querySelectorAll('td[data-label]').length;
+out.backLinkShown = shown('#apptBack');
+out.bananaMenuShown = shown('#qlToggleBtn');
+out.clearModeShown = shown('#queueClearModeBtn');
+out.dockCollapsed = $('#activePatientDock').classList.contains('is-collapsed');
+$('#apptBack').click(); $('#card-patient').click(); await wait(1500);
+out.patientRow = getComputedStyle($('#patientTableBody tr')).display;
+out.wrapperOverflow = getComputedStyle($('.patient-dir-scroll')).overflowX;
+$('#patientTableBody .btn-editp').click(); await wait(1000);
+out.editOpen = shown('#editPatientModal');
+out.historyAdded = history.length - historyBefore;
+out.historyState = history.state;
+out.pageWidth = document.documentElement.scrollWidth + '/' + window.innerWidth;
+return out;

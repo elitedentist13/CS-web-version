@@ -1420,6 +1420,9 @@ function apptUnpaidSyncFromOpenBillPanel() {
     if (pid) apptUnpaidByPatientId[pid] = total;
     if (pno) apptUnpaidByPatientNo[pno] = total;
     paintApptUnpaidBadgesFromCache();
+    if (typeof apptBannerSyncFromOpenBillPanel === 'function') {
+        apptBannerSyncFromOpenBillPanel();
+    }
 }
 
 var apptUnpaidRefreshTimer = null;
@@ -1433,6 +1436,12 @@ function scheduleApptUnpaidBadgeRefresh() {
 
 document.addEventListener('consultation-ar-refresh', function() {
     scheduleApptUnpaidBadgeRefresh();
+    var ap = (typeof activePatientSlots !== 'undefined' &&
+              activePatientSlots[0] && activePatientSlots[0].id)
+        ? activePatientSlots[0] : null;
+    if (ap && typeof refreshApptPatientOutstandingBalance === 'function') {
+        refreshApptPatientOutstandingBalance(ap);
+    }
 });
 
 function populateApptClinicSelect() {
@@ -1678,6 +1687,74 @@ function apptBannerOpenBill() {
     });
 }
 
+function apptBannerActivePatient() {
+    return (typeof activePatientSlots !== 'undefined' &&
+            activePatientSlots[0] && activePatientSlots[0].id)
+        ? activePatientSlots[0] : null;
+}
+
+function apptBannerPaintOutstanding(total) {
+    var balEl = g('apptBannerBalance');
+    var btn   = g('apptBannerBalanceBtn');
+    if (!balEl || !btn) return;
+    var t = Math.round((parseFloat(total) || 0) * 100) / 100;
+    if (!isFinite(t) || t < 0) t = 0;
+    balEl.textContent = typeof fmtHK === 'function' ? fmtHK(t) : ('$' + t.toFixed(2));
+    btn.style.display = '';
+    btn.classList.toggle('con-banner-paid', !(t > 0.005));
+}
+
+function apptBannerHideOutstanding() {
+    var btn = g('apptBannerBalanceBtn');
+    if (!btn) return;
+    btn.style.display = 'none';
+    btn.classList.remove('con-banner-paid');
+}
+
+function apptBannerMatchesBillPatient(ap) {
+    if (!ap) return false;
+    var pid = (typeof billPatId !== 'undefined' && billPatId) ? String(billPatId).trim() : '';
+    var pno = (typeof billPatNo !== 'undefined' && billPatNo && billPatNo !== '-')
+        ? String(billPatNo).trim().toUpperCase() : '';
+    var apId = String(ap.id || '').trim();
+    var apNo = String(ap.patient_no || '').trim().toUpperCase();
+    if (pid && apId && pid === apId) return true;
+    if (pno && apNo && pno === apNo) return true;
+    return false;
+}
+
+function billHistoryCacheMatchesOpenPatient() {
+    if (typeof billHistoryCache === 'undefined' || !billHistoryCache || !billHistoryCache.length) {
+        return false;
+    }
+    var pid = (typeof billPatId !== 'undefined' && billPatId) ? String(billPatId).trim() : '';
+    var pno = (typeof billPatNo !== 'undefined' && billPatNo && billPatNo !== '-')
+        ? String(billPatNo).trim().toUpperCase() : '';
+    if (!pid && !pno) return false;
+    for (var i = 0; i < billHistoryCache.length; i++) {
+        var b = billHistoryCache[i];
+        if (!b) continue;
+        var bpid = String(b.patient_id || '').trim();
+        var bpno = String(b.patient_no || '').trim().toUpperCase();
+        if (pid && bpid && pid === bpid) return true;
+        if (pno && bpno && pno === bpno) return true;
+    }
+    return false;
+}
+
+/** Keep the Current Queue banner AR capsule on the same unpaid total as the open bill panel. */
+function apptBannerSyncFromOpenBillPanel() {
+    if (typeof billPanelIsOpen === 'function' && !billPanelIsOpen()) return false;
+    var ap = apptBannerActivePatient();
+    if (!ap || !apptBannerMatchesBillPatient(ap)) return false;
+    if (!billHistoryCacheMatchesOpenPatient()) return false;
+    var total = (typeof apptUnpaidTotalFromBills === 'function')
+        ? apptUnpaidTotalFromBills(billHistoryCache)
+        : 0;
+    apptBannerPaintOutstanding(total);
+    return true;
+}
+
 function refreshApptPatientOutstandingBalance(ap) {
     var balEl = g('apptBannerBalance');
     var btn   = g('apptBannerBalanceBtn');
@@ -1685,38 +1762,36 @@ function refreshApptPatientOutstandingBalance(ap) {
         REWARDS.refreshBannerBalances(ap.id);
     }
     if (!balEl || !btn) return;
-    if (!ap || !ap.id) { btn.style.display = 'none'; return; }
-    function showBtn(owing) {
-        btn.style.display = '';
-        btn.classList.toggle('con-banner-paid', !owing);
-    }
-    function hideBtn() {
-        btn.style.display = 'none';
-        btn.classList.remove('con-banner-paid');
-    }
+    if (!ap || !ap.id) { apptBannerHideOutstanding(); return; }
+    if (apptBannerSyncFromOpenBillPanel()) return;
     function applyTotals(rows) {
-        var t = 0;
-        (rows || []).forEach(function(b) {
-            if (b && b.voided_at) return;
-            var x = parseFloat(b.balance);
-            if (isFinite(x) && x > 0.005) t += x;
-        });
-        balEl.textContent = typeof fmtHK === 'function' ? fmtHK(t) : ('$' + t.toFixed(2));
-        showBtn(t > 0.005);
+        var t = (typeof apptUnpaidTotalFromBills === 'function')
+            ? apptUnpaidTotalFromBills(rows)
+            : 0;
+        if (typeof apptUnpaidTotalFromBills !== 'function') {
+            t = 0;
+            (rows || []).forEach(function(b) {
+                if (b && b.voided_at) return;
+                var x = parseFloat(b.balance);
+                if (isFinite(x) && x > 0.005) t += x;
+            });
+            t = Math.round(t * 100) / 100;
+        }
+        apptBannerPaintOutstanding(t);
     }
     var pno = String(ap.patient_no || '').trim();
     function fetchByPatientNo() {
-        if (!pno) { hideBtn(); return; }
+        if (!pno) { apptBannerHideOutstanding(); return; }
         SB.from('bills').select('balance, voided_at').eq('patient_no', pno)
             .then(function(r) { applyTotals(!r.error && r.data ? r.data : []); })
-            .catch(function() { hideBtn(); });
+            .catch(function() { apptBannerHideOutstanding(); });
     }
     SB.from('bills').select('balance, voided_at').eq('patient_id', ap.id)
         .then(function(r) {
             if (r.error) {
                 if (String(r.error.message || '').toLowerCase().indexOf('patient_id') >= 0 && pno)
                     fetchByPatientNo();
-                else hideBtn();
+                else apptBannerHideOutstanding();
                 return;
             }
             applyTotals(r.data || []);
@@ -22872,6 +22947,13 @@ function loadBillHistory(cb) {
         billHistoryCache = filterBillHistoryEligible((r.data && r.data.length) ? r.data : []);
         if (!billHistoryCache.length) {
             wrap.innerHTML = '<p style="color:#aaa;font-size:14px;">' + esc(tr('bill.historyEmpty')) + '</p>';
+            if (typeof apptUnpaidSyncFromOpenBillPanel === 'function') {
+                apptUnpaidSyncFromOpenBillPanel();
+            }
+            var emptyAp = (typeof apptBannerActivePatient === 'function') ? apptBannerActivePatient() : null;
+            if (emptyAp && typeof refreshApptPatientOutstandingBalance === 'function') {
+                refreshApptPatientOutstandingBalance(emptyAp);
+            }
             if (cb) cb(true);
             return;
         }

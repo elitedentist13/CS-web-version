@@ -22,7 +22,7 @@
 <script>
 (function () {
   /* Bump BUILD whenever CSS/JS change to force a fresh fetch past any cache. */
-  var BUILD = '20261225quote1';
+  var BUILD = '20261225quote5';
   var bust = '';
   try {
     var q = new URLSearchParams(window.location.search);
@@ -2915,6 +2915,8 @@
             onclick="switchConTab('photos')" data-i18n="con.tab.photos"></button>
     <button class="con-tab" data-tab="forms"
             onclick="switchConTab('forms')" data-i18n="con.tab.forms"></button>
+    <button class="con-tab" data-tab="quotes"
+            onclick="switchConTab('quotes')" data-i18n="con.tab.quotes"></button>
 </div>
 
 
@@ -2939,12 +2941,6 @@
               style="padding:7px 18px;border-radius:7px;border:none;
                      font-size:13px;font-weight:700;cursor:not-allowed;
                      background:#d1d5db;color:#9ca3af;transition:background .2s,color .2s;" data-i18n="con.billBtn"></button>
-      <button type="button" id="conQuoteBtn"
-              disabled
-              onclick="QUOTE.openFromConsultation()"
-              style="padding:7px 16px;border-radius:7px;border:none;
-                     font-size:13px;font-weight:700;cursor:not-allowed;
-                     background:#d1d5db;color:#9ca3af;transition:background .2s,color .2s;" data-i18n="quote.btn"></button>
       <span class="con-search-hint" data-i18n="con.searchHint"></span>
     </div>
 
@@ -4726,7 +4722,11 @@
   </div>
 
   <!-- ══ PANE: PHOTOS / DOCS ═══════════════════════════════ -->
-<div id="con-photos" class="con-pane">
+<div id="con-quotes" class="con-pane">
+    <div id="conQuoteTab"></div>
+  </div>
+
+  <div id="con-photos" class="con-pane">
   <div class="xray-pane-wrap">
 
     <!-- Same patient as Treatment Notes — no separate search -->
@@ -8478,7 +8478,7 @@
     'app-rewards.js?v=20261103friendsmany',
     'app-coupons.js?v=20261105xfersearch',
     'app-package-plan.js?v=20261225quote1',
-    'app-quote.js?v=20261225quote1',
+    'app-quote.js?v=20261225quote5',
     'app-mobile.js?v=20261224mobile8'
   ];
   /* entertainment section is injected inline above the script block */

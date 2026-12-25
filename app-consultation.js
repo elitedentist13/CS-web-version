@@ -458,15 +458,12 @@ function initConsultation() {
 }
 
 function setConBillBtn(enabled) {
-    // The bill and quotation buttons both need a patient on screen.
-    [['conBillBtn', 'var(--primary)'], ['conQuoteBtn', '#0f766e']].forEach(function (pair) {
-        var btn = g(pair[0]);
-        if (!btn) return;
-        btn.disabled = !enabled;
-        btn.style.background = enabled ? pair[1] : '#d1d5db';
-        btn.style.color      = enabled ? '#fff' : '#9ca3af';
-        btn.style.cursor     = enabled ? 'pointer' : 'not-allowed';
-    });
+    var btn = g('conBillBtn');
+    if (!btn) return;
+    btn.disabled = !enabled;
+    btn.style.background = enabled ? 'var(--primary)' : '#d1d5db';
+    btn.style.color      = enabled ? '#fff' : '#9ca3af';
+    btn.style.cursor     = enabled ? 'pointer' : 'not-allowed';
 }
 
 function openBillFromConsultation() {
@@ -908,6 +905,8 @@ function switchConTab(tab) {
         initConForms();
     }
 
+    if (tab === 'quotes' && typeof QUOTE !== 'undefined') QUOTE.showTab();
+
     if (typeof conMediaOnTabShown === 'function') conMediaOnTabShown(tab);
 
     if (tab === 'treatment' && typeof refreshConMhReviewChip === 'function') {
@@ -1143,6 +1142,7 @@ function selectConPatient(p) {
 
     setConBillBtn(true);
     updateConTnPrintBtnState();
+    if (typeof QUOTE !== 'undefined') QUOTE.onConPatientChange();
 
     if (typeof syncPhotoPatient === 'function') {
         syncPhotoPatient(p.id, shared);

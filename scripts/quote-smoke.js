@@ -138,7 +138,7 @@ var PAGE_SETUP = `(() => {
         else if (name === 'eq') q.filters.push((r) => String(r[a[0]]) === String(a[1]));
         else if (name === 'in') q.filters.push((r) => a[1].map(String).includes(String(r[a[0]])));
         else if (name === 'like' || name === 'ilike') { const re = new RegExp('^' + a[1].replace(/[.*+?^$()|[\\]\\\\]/g, '\\\\$&').replace(/%/g, '.*') + '$', 'i'); q.filters.push((r) => re.test(String(r[a[0]] || ''))); }
-        else if (name === 'or') { const parts = a[0].split(',').map((p) => p.split('.')).filter((p) => p[1] === 'ilike'); if (parts.length) q.filters.push((r) => parts.some((p) => String(r[p[0]] || '').toLowerCase().includes(p.slice(2).join('.').replace(/%/g, '').toLowerCase()))); }
+        else if (name === 'or') { const parts = a[0].split(',').map((p) => p.split('.')).filter((p) => p[1] === 'ilike'); if (parts.length) q.filters.push((r) => parts.some((p) => { const pat = p.slice(2).join('.').toLowerCase(), v = String(r[p[0]] || '').toLowerCase(); return pat.includes('%') || pat.includes('*') ? v.includes(pat.replace(/[%*]/g, '')) : v === pat; })); }
         else if (name === 'single' || name === 'maybeSingle') q.single = true;
         else if (name === 'limit') q.limit = a[0];
         return api;
@@ -194,6 +194,7 @@ var PAGE_SETUP = `(() => {
     el.click(); await T.wait();
   };
   T.act = (a) => T.click('#quoteApp [data-act="' + a + '"]');
+  T.showAll = () => T.click('#quoteApp [data-filter="all"]');
   T.type = (el, v) => {
     if (typeof el === 'string') { const s = el; el = T.$(s); if (!el) throw new Error('missing ' + s); }
     el.focus();
@@ -273,6 +274,7 @@ async function cdpFlow(cdp) {
     pass('two teeth chosen sets quantity 2', r.teeth.tooth === '36, 37' && r.teeth.qty === '2' && r.teeth.total === 'HK$ 13,000.00', JSON.stringify(r.teeth));
 
     r = await cdp.run(`
+      await T.click('#quoteView [data-act="layout"][data-value="visit"]');
       await T.act('add-item');
       T.type(T.f(1, 'desc'), 'My own <b>post</b> build-up');
       T.type(T.f(1, 'qty'), '2');
@@ -504,13 +506,14 @@ async function cdpFlow(cdp) {
       closeBillPanel();
       T.db.pending_bill_items.forEach((p) => { p.expires_on = '2000-01-01'; });
       showDashboard(); await T.click('#card-quotation'); await T.wait(600);
-      await T.act('open'); await T.wait(600);
+      await T.showAll(); await T.act('open'); await T.wait(600);
       const lapsed = T.text('.q-sent--warn');
       await T.act('send'); await T.wait(300);
       const unticked = T.$$('#quoteLayer .q-send-row:not(.is-off)').length === 2 && !T.$('#quoteLayer .q-send-row.is-on');
       await T.act('close');
       T.db.bills[0].voided_at = new Date().toISOString();
       showDashboard(); await T.click('#card-quotation'); await T.wait(600);
+      await T.showAll();
       const listPill = T.text('.q-row .q-pill');
       return { lapsed, unticked, listPill };`);
     pass('an expired list is flagged and left unticked', /no bill found/.test(r.lapsed || '') && r.unticked, r.lapsed);
@@ -562,19 +565,247 @@ async function cdpFlow(cdp) {
       const actions = patViewActionsHtml({ id: 'pt1' });
       await QUOTE.openForPatient(T.db.patients[0]); await T.wait(300);
       const mine = { rows: T.$$('.q-row').length, sub: T.text('.q-hero p') };
-      const btn = T.$('#conQuoteBtn');
-      const before = btn.disabled;
-      setConBillBtn(true);
-      return { visible, fromSlot, returned, actions: /data-act="quote"/.test(actions), mine, before, after: btn.disabled };`);
+      return { visible, fromSlot, returned, actions: /data-act="quote"/.test(actions), mine };`);
     pass('active patient card has a quote button that opens a new quote for them', r.visible && r.fromSlot.section === 'block' && /LEE SIU LING/.test(r.fromSlot.patient || ''), r.fromSlot.patient);
     pass('Back returns to the screen you came from', r.returned === 'block');
     pass('patient directory button lists that patient’s quotes', r.actions && r.mine.rows === 1 && /CHAN TAI MAN/.test(r.mine.sub), r.mine.sub);
-    pass('consultation button follows the Bill button', r.before === true && r.after === false);
+
+    r = await cdp.run(`
+      // A new quote is one overall list; stages and visits are a switch away.
+      showDashboard(); await T.click('#card-quotation'); await T.wait(600);
+      await T.act('new');
+      const start = { on: T.text('.q-layoutbar .is-on'), headers: T.$$('.q-visit > header').length, addGroup: !!T.$('.q-addvisit') };
+      T.type('[data-f="patient-search"]', 'chan'); await T.wait(600);
+      await T.act('pick-patient'); await T.wait(300);
+      T.type('[data-f="doctor_id"]', 'd1'); await T.wait();
+      T.type(T.f(0, 'desc'), 'SCALING'); T.key(T.f(0, 'desc'), 'Enter'); await T.wait();
+      await T.act('browse');
+      const addLabel = T.text('#quoteLayer [data-act="add-picked"]');
+      T.type('#quoteLayer [data-f="browse-search"]', 'root'); await T.act('pick-item');
+      T.type('#quoteLayer [data-f="browse-search"]', 'crown'); await T.act('pick-item');
+      await T.act('add-picked');
+      const names = () => T.lines().map((l) => l.querySelector('[data-f="desc"]').value.split(' ')[0]).join();
+      const flat = names();
+      const to = (k) => T.click('#quoteView [data-act="layout"][data-value="' + k + '"]');
+      await to('stage');
+      await T.act('add-visit');
+      await T.click('#quoteView .q-visit .q-line:nth-of-type(3) [data-act="down"]');
+      T.type(T.$$('[data-f="visit-title"]')[0], 'Gum care');
+      T.type(T.$$('[data-f="visit-title"]')[1], 'Tooth 36, about 1 month later');
+      const stages = { heads: T.$$('.q-visit > header strong').map((e) => e.textContent).join(), sizes: T.$$('.q-visit').map((v) => v.querySelectorAll('.q-line').length).join(), total: T.text('.q-total strong') };
+      await T.act('preview');
+      const stagePaper = T.$('#quotePaper').textContent;
+      await T.act('close');
+      return { start, addLabel, flat, stages, stagePaper };`);
+    pass('a new quotation starts as one overall list', r.start.on === 'Overall list' && r.start.headers === 0 && !r.start.addGroup, JSON.stringify(r.start));
+    pass('the price list adds to the list', r.addLabel === 'Add to quote' && r.flat === 'SCALING,CROWN,ROOT', r.addLabel + ' | ' + r.flat);
+    pass('stages get numbered headings, titles and their own lines', r.stages.heads === 'Stage 1,Stage 2' && r.stages.sizes === '2,2' && r.stages.total === 'HK$ 11,900.00', JSON.stringify(r.stages));
+    pass('the stage quote prints stages with stage totals', /Stage 1 · Gum care/.test(r.stagePaper) && /Stage 2 · Tooth 36/.test(r.stagePaper) &&
+        /Stage total/.test(r.stagePaper) && /本階段小計/.test(r.stagePaper) && !/Visit|就診/.test(r.stagePaper));
+    await shot(cdp, 'layout-stage.png', 1440, 900, { full: true });
+    await cdp.run(`await T.act('preview'); return 1;`);
+    await shot(cdp, 'layout-stage-doc.png', 1440, 900);
+    await cdp.run(`await T.act('close'); return 1;`);
+
+    r = await cdp.run(`
+      const names = () => T.lines().map((l) => l.querySelector('[data-f="desc"]').value.split(' ')[0]).join();
+      const to = (k) => T.click('#quoteView [data-act="layout"][data-value="' + k + '"]');
+      await to('list');
+      const merged = { names: names(), headers: T.$$('.q-visit > header').length };
+      await T.act('preview');
+      const paper = T.$('#quotePaper').textContent;
+      const rowsOnPaper = T.$$('#quotePaper .qd-items tbody tr').length;
+      await T.act('close');
+      // Up across the hidden stage boundary.
+      await T.click('#quoteView .q-line:nth-of-type(3) [data-act="up"]');
+      const moved = names();
+      await to('stage');
+      const restored = T.$$('.q-visit').map((v) => Array.from(v.querySelectorAll('[data-f="desc"]')).map((i) => i.value.split(' ')[0]).join()).join('|');
+      await to('list');
+      const dt = new DataTransfer();
+      const handle = T.$$('#quoteView [data-drag]')[2];
+      const target = T.$('#quoteView .q-line');
+      const fire = (el, type) => el.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientY: el.getBoundingClientRect().top + 2 }));
+      fire(handle, 'dragstart'); fire(target, 'dragover'); fire(target, 'drop'); await T.wait();
+      const dragged = names();
+      await T.act('add-item');
+      T.type(T.f(3, 'desc'), 'Night-guard'); T.type(T.f(3, 'price'), '1200');
+      const appended = names();
+      await T.act('save'); await T.wait(400);
+      const row = T.db.quotations.find((x) => x.quote_no === T.text('.q-top h1'));
+      await T.act('send'); await T.wait(400);
+      const send = { ticked: T.$$('#quoteLayer .q-send-row.is-on').length, heads: T.$$('#quoteLayer .q-send-list h3').length,
+        label: T.$('#quoteLayer [data-f="send-label"]').value, disabled: T.$('#quoteLayer [data-act="do-send"]').disabled };
+      await T.act('send-all');
+      send.all = T.$$('#quoteLayer .q-send-row.is-on').length;
+      send.today = T.text('#quoteLayer .q-today');
+      await T.act('send-all');
+      send.none = T.$$('#quoteLayer .q-send-row.is-on').length;
+      await T.act('close');
+      await T.act('back'); await T.showAll(); await T.act('open'); await T.wait(500);
+      const reopened = { on: T.text('.q-layoutbar .is-on'), names: names() };
+      const legacy = QUOTE._test.normalizeOptions([{ id: 'x', visits: [{ id: 'v', lines: [] }] }])[0].layout;
+      return { merged, paper, rowsOnPaper, moved, restored, dragged, appended, layout: row && row.options[0].layout, groups: row && row.options[0].visits.length, send, reopened, legacy, quoteNo: row && row.quote_no };`);
+    pass('the overall list merges the stages into one', r.merged.names === 'SCALING,CROWN,ROOT' && r.merged.headers === 0, JSON.stringify(r.merged));
+    pass('the overall list prints without headings or subtotals', !/Stage|Visit|階段|就診|Gum care/.test(r.paper) && r.rowsOnPaper === 3, String(r.rowsOnPaper));
+    pass('moving a line in the list keeps the stage sizes', r.moved === 'SCALING,ROOT,CROWN' && r.restored === 'SCALING,ROOT|CROWN', r.moved + ' -> ' + r.restored);
+    pass('dragging works across hidden stages, and new lines go last', r.dragged === 'CROWN,SCALING,ROOT' && r.appended === 'CROWN,SCALING,ROOT,Night-guard', r.dragged + ' | ' + r.appended);
+    pass('the layout is saved and the grouping kept', r.layout === 'list' && r.groups === 2, r.layout + ', ' + r.groups);
+    pass('billing from a list ticks nothing until asked', r.send.ticked === 0 && r.send.disabled && r.send.heads === 0 && r.send.label === 'Quote ' + r.quoteNo, JSON.stringify(r.send));
+    pass('Tick all and Clear all work', r.send.all === 4 && r.send.today === 'HK$ 13,100.00' && r.send.none === 0, r.send.all + ' ' + r.send.today);
+    pass('the saved quote reopens as a list', r.reopened.on === 'Overall list' && r.reopened.names === 'CROWN,SCALING,ROOT,Night-guard', JSON.stringify(r.reopened));
+    pass('quotes saved before this keep the visit layout', r.legacy === 'visit', r.legacy);
+    await shot(cdp, 'layout-list.png', 1440, 900, { full: true });
+    await shot(cdp, 'layout-list-phone.png', 390, 800, { mobile: true, full: true });
+    await cdp.run(`await T.act('preview'); return 1;`);
+    await shot(cdp, 'layout-list-doc.png', 1440, 900);
+    await cdp.run(`await T.act('close'); return 1;`);
+    var lp = await overflow(cdp);
+    pass('the list layout fits on a phone', lp.page <= 0 && !lp.wide.length, JSON.stringify(lp));
+    await cdp.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+
+    r = await cdp.run(`
+      // Many records share a name (or contain it); the exact ones must still be offered first.
+      const kept = T.db.patients.slice();
+      for (let i = 0; i < 40; i++) T.db.patients.push({ id: 'w' + i, patient_no: 'W' + i, full_name: 'WONG PUI CHING', chinese_name: '' });
+      T.db.patients.push({ id: 'ng', patient_no: '001003', full_name: 'ng pui ching', chinese_name: '吳培精', dob: '1984-05-15' });
+      T.db.patients.push({ id: 'ng2', patient_no: 'XX001003', full_name: 'SOMEONE ELSE', chinese_name: '' });
+      showDashboard(); await T.click('#card-quotation'); await T.wait(600);
+      await T.act('new');
+      const ask = async (text) => { T.type('[data-f="patient-search"]', text); await T.wait(700); return T.$$('.q-found-row'); };
+      let rows = await ask('ng pui ching');
+      const byName = { first: rows[0] && rows[0].textContent, n: rows.length, ids: new Set(rows.map((e) => e.dataset.id)).size };
+      rows = await ask('001003');
+      const byNo = rows.map((e) => e.dataset.id).join();
+      T.db.patients.splice(0, T.db.patients.length, ...kept);
+      await T.act('back');
+      return { byName, byNo };`);
+    pass('an exact name is listed first even among many look-alikes', /ng pui ching/.test(r.byName.first || '') && /001003 · 15 May 1984/.test(r.byName.first) && r.byName.n === r.byName.ids, JSON.stringify(r.byName));
+    pass('an exact patient number comes before longer ones', r.byNo === 'ng,ng2', r.byNo);
+
+    r = await cdp.run(`
+      // Once something has gone to the bill, only that stays fixed.
+      T.keptQuotes = T.db.quotations.splice(0);
+      T.keptPending = T.db.pending_bill_items.splice(0);
+      showDashboard(); await T.click('#card-quotation'); await T.wait(600);
+      await T.act('new');
+      T.type('[data-f="patient-search"]', 'chan'); await T.wait(600);
+      await T.act('pick-patient'); await T.wait(300);
+      T.type('[data-f="doctor_id"]', 'd1'); await T.wait();
+      T.type(T.f(0, 'desc'), 'SCALING AND POLISHING - 洗牙'); await T.wait();
+      await T.act('add-item');
+      T.type(T.f(1, 'desc'), 'CROWN - PFM'); await T.wait();
+      await T.act('save'); await T.wait(400);
+      await T.act('accept'); await T.wait(500);
+      const state = () => ({ first: T.f(0, 'price').readOnly, second: T.f(1, 'price').readOnly, add: !!T.$('.q-add'),
+        banner: T.text('.q-banner--ok'), reopen: T.text('.q-side [data-act="reopen"]'), accept: !!T.$('[data-act="accept"]'),
+        del: !!T.$('.q-side [data-act="delete"]'), crosses: T.$$('#quoteView .q-line [data-act="remove"]').length });
+      const before = state();
+      await T.act('send'); await T.wait(400);
+      await T.click('#quoteLayer [data-act="send-toggle"]');
+      await T.act('do-send'); await T.wait(1200);
+      closeBillPanel(); await T.wait(600);
+      const sent = state();
+      T.type(T.f(1, 'price'), '7000');
+      await T.act('add-item');
+      T.type(T.f(2, 'desc'), 'Night-guard'); T.type(T.f(2, 'price'), '1200');
+      await T.act('save'); await T.wait(500);
+      const row = T.db.quotations[0];
+      const stored = { status: row.status, total: row.total, prices: row.options[0].visits[0].lines.map((l) => l.price).join(), started: row.options[0].started, alerts: T.alerts.splice(0).join() };
+      // The bill panel removes the list: the line frees up and the quote stays editable.
+      const pend = T.db.pending_bill_items.splice(0)[0];
+      await QUOTE.onPendingRemoved(pend.id, 'pt1'); await T.wait(700);
+      const removed = state();
+      return { before, sent, stored, removed };`);
+    pass('accepted with nothing billed yet is still locked', r.before.first && r.before.second && !r.before.add && r.before.reopen === '↺ Reopen to edit', JSON.stringify(r.before));
+    pass('after Send to Bill only the sent line is locked', r.sent.first && !r.sent.second && r.sent.add && r.sent.crosses === 1 && !r.sent.accept && !r.sent.del &&
+        /still change the others/.test(r.sent.banner || '') && r.sent.reopen === '↺ Undo accepted', JSON.stringify(r.sent));
+    pass('the other lines can be changed and added without reopening', r.stored.status === 'accepted' && r.stored.prices === '600,7000,1200' && r.stored.total === 8800 && r.stored.started === true && !r.stored.alerts, JSON.stringify(r.stored));
+    pass('removing the pending list unlocks that line and keeps the quote editable', !r.removed.first && !r.removed.second && r.removed.add && r.removed.crosses === 3 && r.removed.del, JSON.stringify(r.removed));
+
+    r = await cdp.run(`
+      // The shared list names nobody until asked.
+      const second = JSON.parse(JSON.stringify(T.db.quotations[0]));
+      Object.assign(second, { id: 'sent-one', quote_no: 'Q-000000-02', patient_id: 'pt2', patient_name: 'LEE SIU LING', patient_chinese_name: '李小玲', patient_no: 'P002', status: 'draft', accepted_option: null });
+      second.options[0].visits[0].lines[0].sends = [{ pending_id: 'gone', bill_id: 'b', date: '2026-12-25', qty: 1 }];
+      T.db.quotations.push(second);
+      const open = async () => { showDashboard(); await T.click('#card-quotation'); await T.wait(600); };
+      await open();
+      const rows = () => T.$$('#quoteRows .q-row').length;
+      const hidden = { rows: rows(), panel: !!T.$('.q-hidden-names'), named: /CHAN|LEE|陳|李/.test(T.$('#quoteView').textContent), tiles: T.$$('button.q-kpi').length };
+      T.type('[data-f="search"]', 'c'); const one = rows();
+      T.type('[data-f="search"]', 'chan'); const typed = rows();
+      T.type('[data-f="search"]', '');
+      await T.click('#quoteView button.q-kpi[data-filter="todo"]'); const tile = rows();
+      await T.click('#quoteView button.q-kpi[data-filter="todo"]'); const again = rows();
+      await T.showAll();
+      const bins = T.$$('[data-act="delete-row"]').map((b) => b.getAttribute('data-id'));
+      const spacers = T.$$('.q-row-del--off').length;
+      // Changed on another PC since the list was loaded: nothing is removed.
+      const mine = T.db.quotations.find((q) => q.id !== 'sent-one');
+      mine.updated_at = '2001-01-01T00:00:00.000Z';
+      await T.click('[data-act="delete-row"]'); await T.wait(800);
+      const stale = { alert: T.alerts.pop(), left: T.db.quotations.length };
+      currentRole = 'nurse'; await open(); await T.showAll();
+      const nurse = { rows: rows(), bins: T.$$('[data-act="delete-row"]').length };
+      currentRole = 'admin'; await open(); await T.showAll();
+      return { hidden, one, typed, tile, again, bins, spacers, mineId: mine.id, stale, nurse };`);
+    pass('the list opens with no patient names', r.hidden.rows === 0 && r.hidden.panel && !r.hidden.named && r.hidden.tiles === 3, JSON.stringify(r.hidden));
+    pass('a search of two letters or more, or a tapped count, shows them', r.one === 0 && r.typed === 1 && r.tile === 1 && r.again === 0, [r.one, r.typed, r.tile, r.again].join());
+    pass('admin gets a bin only on a quote with nothing sent', r.bins.join() === r.mineId && r.spacers === 1, r.bins.join() + ' / ' + r.spacers);
+    pass('a row changed on another PC is not deleted', /another computer/.test(r.stale.alert || '') && r.stale.left === 2, r.stale.alert);
+    pass('other accounts get no bin', r.nurse.rows === 2 && r.nurse.bins === 0, JSON.stringify(r.nurse));
+    await shot(cdp, 'list-bins.png', 1440, 900, { full: true });
+    r = await cdp.run(`
+      await T.click('[data-act="delete-row"]'); await T.wait(800);
+      return { left: T.db.quotations.map((q) => q.id).join(), rows: T.$$('#quoteRows .q-row').length, alerts: T.alerts.splice(0).join() };`);
+    pass('the bin deletes that quote', r.left === 'sent-one' && r.rows === 1 && !r.alerts, JSON.stringify(r));
+
+    r = await cdp.run(`
+      // The Consultation tab shows the patient on screen and nobody else.
+      initConsultation(); await T.wait(600);
+      conPatientId = null; conPatientData = null;
+      switchConTab('quotes'); await T.wait(300);
+      const none = { text: T.text('#conQuoteTab'), oldButton: !!T.$('#conQuoteBtn'), tab: T.text('.con-tab[data-tab="quotes"]') };
+      selectConPatient(T.db.patients[1]); await T.wait(900);
+      const lee = { rows: T.$$('#conQuoteTab .q-row').length, text: T.text('#conQuoteTab') };
+      await T.click('#conQuoteTab [data-act="open"]'); await T.wait(700);
+      const opened = { section: T.$('#quotationSection').style.display, title: T.text('.q-top h1') };
+      await T.act('back'); await T.wait(500);
+      const back = { section: T.$('#consultationSection').style.display, on: T.$('.con-tab.active').getAttribute('data-tab'), rows: T.$$('#conQuoteTab .q-row').length };
+      selectConPatient(T.db.patients[0]); await T.wait(900);
+      const chan = { rows: T.$$('#conQuoteTab .q-row').length, empty: T.text('#conQuoteTab .q-empty') };
+      return { none, lee, opened, back, chan };`);
+    pass('consultation has a Quotations tab in place of the button', r.none.tab === 'Quotations' && !r.none.oldButton && /Select a patient/.test(r.none.text || ''), JSON.stringify(r.none));
+    pass('the tab lists only that patient', r.lee.rows === 1 && /LEE SIU LING/.test(r.lee.text) && !/CHAN/.test(r.lee.text), r.lee.text);
+    pass('opening from the tab uses the full editor, and Back returns to the tab', r.opened.section === 'block' && r.opened.title === 'Q-000000-02' && r.back.section !== 'none' && r.back.on === 'quotes' && r.back.rows === 1, JSON.stringify([r.opened, r.back]));
+    pass('changing patient changes the tab', r.chan.rows === 0 && /No quotations for this patient/.test(r.chan.empty || ''), JSON.stringify(r.chan));
+    await shot(cdp, 'con-tab-empty.png', 1440, 900);
+    r = await cdp.run(`
+      await T.click('#conQuoteTab [data-act="tab-new"]'); await T.wait(700);
+      const fresh = { patient: T.text('.q-patient-id'), title: T.text('.q-top h1') };
+      T.type('[data-f="doctor_id"]', 'd1'); await T.wait();
+      T.type(T.f(0, 'desc'), 'CROWN - PFM'); await T.wait();
+      await T.act('save'); await T.wait(400);
+      await T.act('back'); await T.wait(700);
+      return { fresh, on: T.$('.con-tab.active').getAttribute('data-tab'), section: T.$('#consultationSection').style.display, rows: T.$$('#conQuoteTab .q-row').length };`);
+    pass('New quotation from the tab is for that patient and lists on return', /CHAN TAI MAN/.test(r.fresh.patient || '') && r.fresh.title === 'New quotation' && r.on === 'quotes' && r.section !== 'none' && r.rows === 1, JSON.stringify(r));
+    await shot(cdp, 'con-tab.png', 1440, 900);
+    await shot(cdp, 'con-tab-phone.png', 390, 800, { mobile: true });
+    await cdp.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+    r = await cdp.run(`
+      await T.click('#conQuoteTab [data-act="delete-row"]'); await T.wait(800);
+      return { rows: T.$$('#conQuoteTab .q-row').length, stored: T.db.quotations.filter((q) => q.patient_id === 'pt1').length, empty: T.text('#conQuoteTab .q-empty') };`);
+    pass('the bin on the tab removes the row at once', r.rows === 0 && r.stored === 0 && /No quotations for this patient/.test(r.empty || ''), JSON.stringify(r));
+    await cdp.run(`
+      T.db.quotations.splice(0, T.db.quotations.length, ...T.keptQuotes);
+      T.db.pending_bill_items.splice(0, T.db.pending_bill_items.length, ...T.keptPending);
+      T.alerts.splice(0); showDashboard(); return 1;`);
 
     r = await cdp.run(`
       currentUserId = 'other'; currentRole = 'nurse';
       showDashboard(); await T.click('#card-quotation'); await T.wait(600);
-      await T.click('.q-row'); await T.wait(500);
+      await T.showAll(); await T.click('.q-row'); await T.wait(500);
       const canDelete = !!T.$('[data-act="delete"]');
       await T.act('back');
       T.missing = true;

@@ -2,7 +2,7 @@
    Price quotation screen (app-quote.js)
    ════════════════════════════════════════════════════════════════ */
 
-#quotationSection.container {
+#quotationSection.container, #conQuoteTab {
     --q-ink: #0f1f33;
     --q-muted: #64748b;
     --q-line: #e3e9f2;
@@ -14,11 +14,11 @@
     --q-red: #b91c1c;
     --q-radius: 14px;
     --q-shadow: 0 1px 2px rgba(15, 31, 51, .06), 0 6px 18px rgba(15, 31, 51, .05);
-    max-width: 1440px;
-    padding: 20px;
-    background: #f2f5fa;
     color: var(--q-ink);
 }
+#quotationSection.container { max-width: 1440px; padding: 20px; background: #f2f5fa; }
+#conQuoteTab { padding: 14px; border-radius: var(--q-radius); background: #f2f5fa; }
+#conQuoteTab :where(button) { font: inherit; color: inherit; cursor: pointer; }
 /* :where() keeps this reset weak, so each button style below still wins. */
 #quotationSection :where(button:not(.doc-rt-btn), input, select:not(.doc-rt-select), textarea) { font: inherit; color: inherit; }
 #quotationSection [hidden] { display: none !important; }
@@ -52,11 +52,11 @@
 #quotationSection input[type="number"] { -moz-appearance: textfield; appearance: textfield; text-align: right; }
 #quotationSection input[type="number"]::-webkit-inner-spin-button { display: none; }
 
-.q-view { container: qview / inline-size; }
+.q-view, #conQuoteTab { container: qview / inline-size; }
 
 /* ── buttons, chips, pills ─────────────────────────────────── */
 
-#quotationSection .q-btn {
+:is(#quotationSection, #conQuoteTab) .q-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -70,16 +70,16 @@
     white-space: nowrap;
     transition: transform .08s, box-shadow .15s, background .15s;
 }
-#quotationSection .q-btn:hover:not(:disabled) { background: #f4f8fd; box-shadow: 0 3px 10px rgba(15, 31, 51, .09); }
-#quotationSection .q-btn:active:not(:disabled) { transform: translateY(1px); }
-#quotationSection .q-btn:disabled { opacity: .5; }
+:is(#quotationSection, #conQuoteTab) .q-btn:hover:not(:disabled) { background: #f4f8fd; box-shadow: 0 3px 10px rgba(15, 31, 51, .09); }
+:is(#quotationSection, #conQuoteTab) .q-btn:active:not(:disabled) { transform: translateY(1px); }
+:is(#quotationSection, #conQuoteTab) .q-btn:disabled { opacity: .5; }
 #quotationSection .q-btn--sm { padding: 6px 11px; font-size: 13px; border-radius: 8px; }
-#quotationSection .q-btn--primary { background: var(--q-blue); border-color: var(--q-blue); color: #fff; }
-#quotationSection .q-btn--primary:hover:not(:disabled) { background: #095bb4; }
+:is(#quotationSection, #conQuoteTab) .q-btn--primary { background: var(--q-blue); border-color: var(--q-blue); color: #fff; }
+:is(#quotationSection, #conQuoteTab) .q-btn--primary:hover:not(:disabled) { background: #095bb4; }
 #quotationSection .q-btn--yes { color: var(--q-green); border-color: #b7e0c3; background: #f2fbf4; }
 #quotationSection .q-btn--no { color: var(--q-red); border-color: #f3c6c6; background: #fef5f5; }
 #quotationSection .q-btn--danger { color: var(--q-red); }
-#quotationSection .q-btn.is-on { background: #fff7e0; border-color: #f0c552; color: #8a5a00; }
+:is(#quotationSection, #conQuoteTab) .q-btn.is-on { background: #fff7e0; border-color: #f0c552; color: #8a5a00; }
 #quotationSection .q-btn--bill {
     flex-direction: column;
     gap: 2px;
@@ -210,7 +210,7 @@
 #quotationSection .q-toolbar .q-search { flex: 1 1 260px; max-width: 420px; }
 
 .q-list { display: flex; flex-direction: column; gap: 8px; }
-#quotationSection .q-row {
+:is(#quotationSection, #conQuoteTab) .q-row {
     display: grid;
     grid-template-columns: 42px minmax(0, 1.4fr) minmax(0, 1.2fr) 130px 118px;
     align-items: center;
@@ -223,7 +223,7 @@
     background: #fff;
     transition: transform .12s, box-shadow .15s, border-color .15s;
 }
-#quotationSection .q-row:hover { transform: translateY(-1px); border-color: #b7cff0; box-shadow: 0 10px 24px rgba(15, 31, 51, .10); }
+:is(#quotationSection, #conQuoteTab) .q-row:hover { transform: translateY(-1px); border-color: #b7cff0; box-shadow: 0 10px 24px rgba(15, 31, 51, .10); }
 .q-row-who, .q-row-what, .q-row-money { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
 .q-row-who strong { font-size: 15px; }
 .q-row small { font-size: 12px; color: var(--q-muted); }
@@ -233,6 +233,17 @@
 .q-row-money strong { font-size: 15.5px; font-variant-numeric: tabular-nums; }
 .q-row-money .q-meter { width: 90px; }
 .q-row-status { text-align: right; }
+
+.q-row-wrap { display: flex; align-items: stretch; gap: 8px; }
+.q-row-wrap > .q-row { flex: 1; min-width: 0; }
+.q-row-del { display: flex; align-items: center; justify-content: center; flex: 0 0 42px; padding: 0; border: 1px solid var(--q-line); border-radius: var(--q-radius); background: #fff; font-size: 16px; }
+button.q-row-del:hover { background: #fde8e8; border-color: #f3c6c6; }
+.q-row-del--off { visibility: hidden; }
+button.q-kpi { text-align: left; }
+button.q-kpi:hover { border-color: #b7cff0; }
+.q-kpi.is-on { border-color: var(--q-blue); box-shadow: 0 0 0 2px rgba(11, 107, 211, .25); }
+.q-tabhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.q-tabhead h2 { margin: 0; font-size: 17px; }
 
 .q-meter { display: block; height: 6px; border-radius: 99px; background: #e2e8f0; overflow: hidden; }
 .q-meter i { display: block; height: 100%; background: linear-gradient(90deg, #16a34a, #0ea5a4); border-radius: 99px; transition: width .3s; }
@@ -335,6 +346,9 @@
 .q-optbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; }
 #quotationSection .q-optbar input { flex: 1 1 220px; width: auto; font-weight: 700; }
 
+.q-layoutbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 12px; }
+.q-layoutbar > span { font-size: 12px; font-weight: 700; color: var(--q-muted); }
+.q-send-tools { display: flex; justify-content: flex-end; margin-top: 8px; }
 .q-visit { margin-bottom: 12px; border: 1px solid var(--q-line); border-radius: 12px; background: var(--q-soft); }
 .q-visit.drop-into { border-color: var(--q-blue); box-shadow: 0 0 0 3px rgba(11, 107, 211, .15); }
 .q-visit > header { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-bottom: 1px solid var(--q-line); background: #eef4fc; border-radius: 12px 12px 0 0; }
@@ -574,7 +588,7 @@ body.q-noscroll #appQuickLaunch { display: none !important; }
     .q-side { position: static; max-height: none; }
     .q-steps { margin-left: 0; }
     .q-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    #quotationSection .q-row { grid-template-columns: 42px minmax(0, 1fr) auto; grid-template-areas: "avatar who money" "avatar what status"; row-gap: 4px; }
+    :is(#quotationSection, #conQuoteTab) .q-row { grid-template-columns: 42px minmax(0, 1fr) auto; grid-template-areas: "avatar who money" "avatar what status"; row-gap: 4px; }
     .q-row .q-avatar { grid-area: avatar; }
     .q-row-who { grid-area: who; }
     .q-row-what { grid-area: what; }

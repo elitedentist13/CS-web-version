@@ -17,6 +17,8 @@ var QUOTE = (function () {
     var UPPER_CHILD = ['55', '54', '53', '52', '51', '61', '62', '63', '64', '65'];
     var LOWER_CHILD = ['85', '84', '83', '82', '81', '71', '72', '73', '74', '75'];
     var ARCHES = ['Upper', 'Lower', 'Full mouth'];
+    // How one option is arranged. 'list' only hides the grouping, so switching back restores it.
+    var LAYOUTS = ['list', 'stage', 'visit'];
     var RETURN_SCREENS = ['dashboardSection', 'patientSection', 'appointmentSection', 'consultationSection'];
 
     var state = freshState('');
@@ -34,8 +36,10 @@ var QUOTE = (function () {
             loaded: false,
             missing: false,      // the quotations table has not been created
             error: '',
-            filter: 'all',
+            filter: '',          // '' = nothing chosen, so no names are listed
             search: '',
+            fromTab: false,      // the editor was opened from the Consultation tab
+            tab: { patientId: '', quotes: [], loaded: false, error: '' },
             patientFilter: null, // { id, name } when opened for one patient
             returnTo: null,
             draft: null,
@@ -191,7 +195,7 @@ var QUOTE = (function () {
     function newOption() {
         var v = newVisit();
         v.lines.push(blankLine());
-        return { id: newId('o'), name: '', recommended: false, visits: [v] };
+        return { id: newId('o'), name: '', recommended: false, layout: 'list', visits: [v] };
     }
 
     function normalizeLine(raw) {
@@ -227,7 +231,9 @@ var QUOTE = (function () {
                 return { id: String(v.id || newId('v')), title: String(v.title || ''), lines: (v.lines || []).map(normalizeLine) };
             });
             if (!visits.length) visits = [newVisit()];
-            return { id: String((o && o.id) || newId('o')), name: String((o && o.name) || ''), recommended: !!(o && o.recommended), visits: visits };
+            // Quotes saved before there was a choice of layout were arranged by visit.
+            var layout = o && LAYOUTS.indexOf(o.layout) >= 0 ? o.layout : 'visit';
+            return { id: String((o && o.id) || newId('o')), name: String((o && o.name) || ''), recommended: !!(o && o.recommended), layout: layout, started: !!(o && o.started), visits: visits };
         });
         return list.length ? list : [newOption()];
     }
@@ -434,10 +440,18 @@ var QUOTE = (function () {
         return q.options.some(function (o) { return hasSends(allLines(o)); });
     }
 
-    /** Accepted and declined quotes are what the patient saw: reopen before changing. */
+    /** Has anything on this quote ever gone to the bill? */
+    function isStarted(q) {
+        return q.options.some(function (o) { return o.started || hasSends(allLines(o)); });
+    }
+
+    /**
+     * A declined quote, or an accepted one with nothing billed yet, is what the patient
+     * saw: reopen before changing it. Once billing has started only the sent lines are fixed.
+     */
     function isLocked() {
         var q = state.draft;
-        return !!q && (q.status === 'accepted' || q.status === 'declined');
+        return !!q && (q.status === 'declined' || (q.status === 'accepted' && !isStarted(q)));
     }
 
     function lineLocked(l) {
@@ -551,16 +565,24 @@ var QUOTE = (function () {
         var term = String(text || '').replace(/[,()*%\\"']/g, ' ').trim();
         var seq = (state.searchSeq = (state.searchSeq || 0) + 1);
         if (!term) { state.found = []; renderFound(); return; }
-        var like = '%' + term + '%';
-        SB.from('patients').select(PATIENT_COLS)
-            .or(['full_name', 'chinese_name', 'patient_no', 'phone_number', 'mobile_phone']
-                .map(function (c) { return c + '.ilike.' + like; }).join(','))
-            .limit(8)
-            .then(function (r) {
-                if (seq !== state.searchSeq) return;
-                state.found = (!r.error && r.data) ? r.data : [];
-                renderFound(true);
+        var match = function (pattern, max) {
+            return SB.from('patients').select(PATIENT_COLS)
+                .or(['full_name', 'chinese_name', 'patient_no', 'phone_number', 'mobile_phone']
+                    .map(function (c) { return c + '.ilike.' + pattern; }).join(','))
+                .limit(max);
+        };
+        // Exact matches are asked for separately, so a common name can never push them off the list.
+        Promise.all([match(term, 20), match('%' + term + '%', 30)]).then(function (results) {
+            if (seq !== state.searchSeq) return;
+            var seen = {};
+            state.found = [];
+            results.forEach(function (r) {
+                ((!r.error && r.data) || []).forEach(function (p) {
+                    if (!seen[p.id]) { seen[p.id] = true; state.found.push(p); }
+                });
             });
+            renderFound(true);
+        });
     }
 
     function inChunks(table, cols, ids) {
@@ -627,7 +649,8 @@ var QUOTE = (function () {
     function cleanForSave(q) {
         var options = q.options.map(function (o) {
             return {
-                id: o.id, name: o.name.trim(), recommended: !!o.recommended,
+                id: o.id, name: o.name.trim(), recommended: !!o.recommended, layout: o.layout,
+                started: (o.started || hasSends(allLines(o))) || undefined,
                 visits: o.visits.map(function (v) {
                     return {
                         id: v.id, title: v.title.trim(),
@@ -764,19 +787,34 @@ var QUOTE = (function () {
         });
     }
 
-    function deleteQuote() {
-        var q = state.draft;
-        if (!q || !q.id || state.busy || !isAdmin() || quoteHasSends(q)) return;
-        if (!confirm(tr('quote.confirmDelete', { NO: q.quote_no }))) return;
+    function canDelete(q) {
+        return !!q && !!q.id && isAdmin() && !quoteHasSends(q);
+    }
+
+    function removeQuote(q) {
+        if (state.busy || !canDelete(q)) return;
+        if (!confirm(tr('quote.confirmDelete', { NO: q.quote_no, NAME: q.patient_name }))) return;
+        var drop = function (list) { return list.filter(function (x) { return x.id !== q.id; }); };
         setBusy(true);
-        SB.from(TABLE).delete().eq('id', q.id).then(function (r) {
+        // updated_at stops a row that another PC has since billed from being removed.
+        SB.from(TABLE).delete().eq('id', q.id).eq('updated_at', q.updated_at).select().then(function (r) {
             setBusy(false);
             if (r.error) { alert(tr('quote.errSave') + ' ' + r.error.message); return; }
-            state.quotes = state.quotes.filter(function (x) { return x.id !== q.id; });
-            state.draft = null;
-            state.dirty = false;
-            state.view = 'list';
+            if (!r.data || !r.data.length) {
+                alert(tr('quote.errStale'));
+                if (tabVisible()) showTab();
+                return load();
+            }
+            state.quotes = drop(state.quotes);
+            state.tab.quotes = drop(state.tab.quotes);
+            if (state.draft && state.draft.id === q.id) {
+                state.draft = null;
+                state.dirty = false;
+                if (state.fromTab) return returnToTab();
+                state.view = 'list';
+            }
             render();
+            if (tabVisible()) renderTab();
             toast(tr('quote.deleted'));
         });
     }
@@ -828,6 +866,7 @@ var QUOTE = (function () {
         copy.quote_date = today();
         copy.valid_until = addDays(today(), VALID_DAYS);
         copy.options.forEach(function (o) {
+            o.started = false;
             allLines(o).forEach(function (l) { l.sends = []; });
         });
         openDraft(copy);
@@ -851,6 +890,7 @@ var QUOTE = (function () {
     function goBack() {
         if (state.view === 'editor') {
             if (!confirmDiscard()) return;
+            if (state.fromTab) return returnToTab();
             state.view = 'list';
             state.draft = null;
             state.dirty = false;
@@ -882,6 +922,9 @@ var QUOTE = (function () {
             state.draft = null;
         }
         state.patientFilter = null;
+        state.fromTab = false;
+        state.filter = '';
+        state.search = '';
         state.layer = null;
         return load();
     }
@@ -895,6 +938,7 @@ var QUOTE = (function () {
         state.dirty = false;
         state.draft = null;
         state.view = 'list';
+        state.fromTab = false;
         state.filter = 'all';
         state.search = '';
         state.layer = null;
@@ -912,13 +956,126 @@ var QUOTE = (function () {
         });
     }
 
-    function openFromConsultation() {
-        if (typeof conPatientId === 'undefined' || !conPatientId || !conPatientData) {
-            alert(tr('quote.errPickPatient'));
+    // ── consultation tab ──────────────────────────────────────
+
+    function conPatient() {
+        if (typeof conPatientId === 'undefined' || !conPatientId || typeof conPatientData === 'undefined' || !conPatientData) return null;
+        return Object.assign({}, conPatientData, { id: conPatientId });
+    }
+
+    function tabVisible() {
+        var pane = document.getElementById('con-quotes');
+        var section = document.getElementById('consultationSection');
+        return !!pane && !!section && pane.classList.contains('active') && section.style.display !== 'none';
+    }
+
+    function renderTab() {
+        var box = document.getElementById('conQuoteTab');
+        if (!box) return;
+        var p = conPatient();
+        if (!p) {
+            box.innerHTML = '<div class="q-empty"><div class="q-empty-icon">🧾</div><p>' + h(tr('quote.tabNoPatient')) + '</p></div>';
             return;
         }
+        var tab = state.tab;
+        var mine = String(tab.patientId) === String(p.id);
+        var body;
+        if (mine && tab.error) {
+            body = '<div class="q-empty"><p>' + h(tab.error) + '</p><button type="button" class="q-btn" data-act="tab-reload">' + h(tr('quote.checkAgain')) + '</button></div>';
+        } else if (!mine || !tab.loaded) {
+            body = '<div class="q-skeleton"></div><div class="q-skeleton"></div>';
+        } else if (!tab.quotes.length) {
+            body = '<div class="q-empty"><div class="q-empty-icon">🧾</div><p>' + h(tr('quote.tabEmpty')) + '</p></div>';
+        } else {
+            body = tab.quotes.map(rowHtml).join('');
+        }
+        box.innerHTML = '<div class="q-tabhead"><h2>' + h(tr('quote.forPatient', { NAME: p.full_name || p.chinese_name || '' })) + '</h2>' +
+            '<button type="button" class="q-btn q-btn--primary" data-act="tab-new">+ ' + h(tr('quote.new')) + '</button></div>' +
+            '<div class="q-list">' + body + '</div>';
+    }
+
+    /** The Quotations tab: only the patient who is on the consultation screen. */
+    function showTab() {
+        ensureOwner();
+        var p = conPatient();
+        if (!p) { renderTab(); return Promise.resolve(); }
+        var id = String(p.id);
+        if (String(state.tab.patientId) !== id) state.tab = { patientId: id, quotes: [], loaded: false, error: '' };
+        var tab = state.tab;
+        tab.error = '';
+        renderTab();
+        var rows = SB.from(TABLE).select('*').eq('patient_id', p.id).order('updated_at', { ascending: false }).then(function (r) {
+            if (r.error) throw r.error;
+            return (r.data || []).map(fromRow);
+        });
+        return Promise.all([rows, loadRefs()]).then(function (out) {
+            if (state.tab !== tab) return;
+            tab.quotes = out[0];
+            tab.loaded = true;
+            renderTab();
+            return fetchStatuses(tab.quotes).then(function (statuses) {
+                if (state.tab !== tab) return;
+                Object.assign(state.statuses, statuses);
+                renderTab();
+            });
+        }).catch(function (err) {
+            if (state.tab !== tab) return;
+            tab.error = tableMissing(err) ? tr('quote.errNotSetUp') : String((err && err.message) || err);
+            renderTab();
+        });
+    }
+
+    function onConPatientChange() {
+        if (tabVisible()) showTab();
+    }
+
+    /** Open the full editor for this patient; Back returns to the tab. */
+    function openFromTab(quoteId) {
+        var p = conPatient();
+        if (!p) { alert(tr('quote.errPickPatient')); return; }
+        ensureOwner();
+        if (state.dirty && !confirmDiscard()) { enter('consultationSection'); render(); return; }
+        var quote = quoteId ? state.tab.quotes.find(function (x) { return x.id === quoteId; }) : null;
+        if (quoteId && !quote) return;
         var sel = document.getElementById('conDoctorSelect');
-        openForPatient(Object.assign({ id: conPatientId }, conPatientData), { doctorId: sel && sel.value });
+        state.dirty = false;
+        state.draft = null;
+        state.fromTab = true;
+        state.filter = 'all';
+        state.search = '';
+        state.patientFilter = { id: p.id, no: p.patient_no || '', name: p.full_name || p.chinese_name || '', chinese: p.chinese_name || '' };
+        enter('consultationSection');
+        if (quote) {
+            state.quotes = [quote].concat(state.quotes.filter(function (x) { return x.id !== quote.id; }));
+            openDraft(cloneQuote(quote));
+        } else newQuote(p, sel && sel.value);
+        load();
+    }
+
+    function returnToTab() {
+        state.view = 'list';
+        state.draft = null;
+        state.dirty = false;
+        state.layer = null;
+        state.fromTab = false;
+        state.patientFilter = null;
+        state.returnTo = null;
+        render();
+        if (typeof showOnly === 'function') showOnly('consultationSection');
+        if (typeof switchConTab === 'function') switchConTab('quotes');
+    }
+
+    function onTabClick(e) {
+        var btn = e.target.closest('[data-act]');
+        if (!btn) return;
+        var id = btn.getAttribute('data-id');
+        switch (btn.getAttribute('data-act')) {
+        case 'open': openFromTab(id); break;
+        case 'tab-new': openFromTab(''); break;
+        case 'tab-reload': showTab(); break;
+        case 'delete-row': removeQuote(state.tab.quotes.find(function (x) { return x.id === id; })); break;
+        default: break;
+        }
     }
 
     function openFromBillPanel() {
@@ -998,6 +1155,17 @@ var QUOTE = (function () {
     function moveLine(id, step) {
         var hit = findLine(id);
         if (!hit || isLocked()) return;
+        if (hit.opt.layout === 'list') {
+            // Swap places in the one visible list, leaving each hidden group its size.
+            var flat = allLines(hit.opt);
+            var next = flat[flat.indexOf(hit.line) + step];
+            if (!next) return;
+            var other = findLine(next.id);
+            other.visit.lines[other.idx] = hit.line;
+            hit.visit.lines[hit.idx] = next;
+            changed();
+            return;
+        }
         var lines = hit.visit.lines;
         var to = hit.idx + step;
         if (to >= 0 && to < lines.length) {
@@ -1015,7 +1183,9 @@ var QUOTE = (function () {
 
     function dropLine(dragId, visitId, beforeId, after) {
         var from = findLine(dragId);
-        var visit = visitById(visitId);
+        // The line dropped onto says which group to join.
+        var target = beforeId && findLine(beforeId);
+        var visit = target ? target.visit : visitById(visitId);
         if (!from || !visit || isLocked() || dragId === beforeId) return;
         from.visit.lines.splice(from.idx, 1);
         var at = visit.lines.length;
@@ -1035,6 +1205,7 @@ var QUOTE = (function () {
             opt = JSON.parse(JSON.stringify(option()));
             opt.id = newId('o');
             opt.recommended = false;
+            opt.started = false;
             opt.name = opt.name ? opt.name + ' (2)' : '';
             opt.visits.forEach(function (v) {
                 v.id = newId('v');
@@ -1042,19 +1213,44 @@ var QUOTE = (function () {
             });
         } else {
             opt = newOption();
+            opt.layout = option().layout;
         }
         q.options.push(opt);
         state.optId = opt.id;
         changed();
     }
 
+    /** The option the patient accepted, or one with billing on it, stays. */
+    function removableOption(q, opt) {
+        return !hasSends(allLines(opt)) && !(q.status === 'accepted' && q.accepted_option === opt.id);
+    }
+
     function removeOption() {
         var q = state.draft;
         var opt = option();
-        if (!q || isLocked() || q.options.length < 2 || hasSends(allLines(opt))) return;
+        if (!q || isLocked() || q.options.length < 2 || !removableOption(q, opt)) return;
         if (allLines(opt).some(function (l) { return !isBlankLine(l); }) && !confirm(tr('quote.confirmRemoveOption'))) return;
         q.options = q.options.filter(function (o) { return o.id !== opt.id; });
         state.optId = q.options[0].id;
+        changed();
+    }
+
+    /** Empty starter lines make way for what is being added. */
+    function dropBlankLines(visit) {
+        var opt = option();
+        (opt.layout === 'list' ? opt.visits : [visit]).forEach(function (v) {
+            v.lines = v.lines.filter(function (l) { return !isBlankLine(l); });
+        });
+    }
+
+    function setLayout(layout) {
+        var opt = option();
+        if (!opt || isLocked() || LAYOUTS.indexOf(layout) < 0 || opt.layout === layout) return;
+        opt.layout = layout;
+        if (layout === 'list') {
+            opt.visits.forEach(function (v) { v.lines = v.lines.filter(function (l) { return !isBlankLine(l); }); });
+            if (!allLines(opt).length) opt.visits[opt.visits.length - 1].lines.push(blankLine());
+        }
         changed();
     }
 
@@ -1062,7 +1258,7 @@ var QUOTE = (function () {
         var opt = option();
         var visit = visitById(id);
         if (!visit || isLocked() || opt.visits.length < 2 || hasSends(visit.lines)) return;
-        if (visit.lines.some(function (l) { return !isBlankLine(l); }) && !confirm(tr('quote.confirmRemoveVisit'))) return;
+        if (visit.lines.some(function (l) { return !isBlankLine(l); }) && !confirm(tr(opt.layout === 'stage' ? 'quote.confirmRemoveStage' : 'quote.confirmRemoveVisit'))) return;
         opt.visits = opt.visits.filter(function (v) { return v.id !== id; });
         changed();
     }
@@ -1130,16 +1326,28 @@ var QUOTE = (function () {
                 render();
                 return;
             }
-            // Start with the first visit that still has work: usually what is done today.
-            var first = rows.find(function (r) { return canSend(r.line, statuses) && !r.lapsed; });
+            // By stage or visit, start with the first one that still has work: usually what
+            // is done today. A plain list says nothing about timing, so nothing is ticked.
+            var first = opt.layout === 'list' ? null : rows.find(function (r) { return canSend(r.line, statuses) && !r.lapsed; });
             var picks = {};
             rows.forEach(function (r) {
                 if (first && r.visit === first.visit && !r.lapsed && canSend(r.line, statuses)) picks[r.line.id] = r.remaining;
             });
-            var label = tr('quote.listLabel', { NO: q.quote_no || tr('quote.newNo'), N: (first ? first.visit : 0) + 1 });
+            var label = tr(opt.layout === 'list' ? 'quote.listLabelPlain' : (opt.layout === 'stage' ? 'quote.listLabelStage' : 'quote.listLabel'),
+                { NO: q.quote_no || tr('quote.newNo'), N: (first ? first.visit : 0) + 1 });
             state.layer = { type: 'send', optId: opt.id, picks: picks, doctorId: choiceId(q.doctor_id), label: label };
             renderLayer();
         });
+    }
+
+    /** Rows that can be ticked without first checking an earlier bill. */
+    function tickable(opt) {
+        return sendableRows(opt).filter(function (r) { return !r.lapsed && canSend(r.line, state.statuses); });
+    }
+
+    function allPicked(opt, picks) {
+        var rows = tickable(opt);
+        return rows.length > 0 && rows.every(function (r) { return picks[r.line.id] === r.remaining; });
     }
 
     function sendPicks() {
@@ -1190,6 +1398,8 @@ var QUOTE = (function () {
                     return;
                 }
                 var pendingId = r.data[0].id;
+                var wasStarted = opt.started;
+                opt.started = true;
                 picks.forEach(function (p) {
                     p.line.sends = (p.line.sends || []).concat([{ pending_id: pendingId, bill_id: null, date: today(), qty: p.qty, by: userName() }]);
                 });
@@ -1198,6 +1408,7 @@ var QUOTE = (function () {
                 return save({ quiet: true }).then(function (stored) {
                     if (!stored) {
                         // Without the record on the quote the same work could be sent again.
+                        opt.started = wasStarted;
                         picks.forEach(function (p) {
                             p.line.sends = p.line.sends.filter(function (s) { return s.pending_id !== pendingId; });
                         });
@@ -1238,6 +1449,8 @@ var QUOTE = (function () {
             q.options.forEach(function (o) {
                 allLines(o).forEach(function (l) {
                     if (!(l.sends || []).some(function (s) { return s.pending_id === pendingId; })) return;
+                    // Removing the list frees the line, but billing has still started.
+                    o.started = true;
                     var next = change(l.sends);
                     if (JSON.stringify(next) !== JSON.stringify(l.sends)) hit = true;
                     l.sends = next;
@@ -1258,6 +1471,7 @@ var QUOTE = (function () {
                         render();
                     }
                     refreshBillingState();
+                    if (tabVisible()) showTab();
                 });
             });
             return Promise.all(jobs);
@@ -1303,6 +1517,8 @@ var QUOTE = (function () {
         chosen: ['Chosen by patient', '病人選定'],
         visit: ['Visit', '就診'],
         visitTotal: ['Visit total', '是次小計'],
+        stage: ['Stage', '階段'],
+        stageTotal: ['Stage total', '本階段小計'],
         subtotal: ['Subtotal', '小計'],
         discount: ['Discount', '折扣'],
         total: ['Total', '總額'],
@@ -1458,11 +1674,13 @@ var QUOTE = (function () {
                     '<th class="qd-num">' + word('amount', lang) + '</th>' : '') +
                 '</tr></thead><tbody>';
             var visits = o.visits.filter(function (v) { return v.lines.some(function (l) { return !isBlankLine(l); }); });
+            var stages = o.layout === 'stage';
+            if (o.layout === 'list') visits = [{ title: '', lines: allLines(o) }];
             var no = 0;
             visits.forEach(function (v, vi) {
-                var phased = visits.length > 1 || v.title;
+                var phased = o.layout !== 'list' && (stages || visits.length > 1 || v.title);
                 if (phased) {
-                    out += '<tr class="qd-visit"><td colspan="' + cols + '">' + word('visit', lang) + ' ' + (vi + 1) +
+                    out += '<tr class="qd-visit"><td colspan="' + cols + '">' + word(stages ? 'stage' : 'visit', lang) + ' ' + (vi + 1) +
                         (v.title ? ' · ' + h(v.title) : '') + '</td></tr>';
                 }
                 v.lines.forEach(function (l) {
@@ -1488,7 +1706,7 @@ var QUOTE = (function () {
                 });
                 if (fees && phased && visits.length > 1) {
                     var vt = totalsOf(v.lines);
-                    out += '<tr class="qd-visit-total"><td colspan="' + (cols - 1) + '" class="qd-num">' + word('visitTotal', lang) +
+                    out += '<tr class="qd-visit-total"><td colspan="' + (cols - 1) + '" class="qd-num">' + word(stages ? 'stageTotal' : 'visitTotal', lang) +
                         '</td><td class="qd-num">' + h(money(vt.total)) + (vt.tbc ? ' +' : '') + '</td></tr>';
                 }
             });
@@ -1666,16 +1884,32 @@ var QUOTE = (function () {
             if (q.status === 'accepted') k.rate[0]++;
             if (q.status === 'accepted' || q.status === 'declined' || s === 'expired') k.rate[1]++;
         });
-        function card(tone, label, value, sub) {
-            return '<div class="q-kpi q-kpi--' + tone + '"><span>' + h(label) + '</span><strong>' + h(value) + '</strong><small>' + h(sub) + '</small></div>';
+        function card(tone, label, value, sub, filter) {
+            var inner = '<span>' + h(label) + '</span><strong>' + h(value) + '</strong><small>' + h(sub) + '</small>';
+            if (!filter) return '<div class="q-kpi q-kpi--' + tone + '">' + inner + '</div>';
+            return '<button type="button" class="q-kpi q-kpi--' + tone + (state.filter === filter ? ' is-on' : '') + '" data-act="filter" data-filter="' + filter + '" data-no-click-guard="1">' + inner + '</button>';
         }
         return '<div class="q-kpis">' +
-            card('blue', tr('quote.kpiWaiting'), money(k.waiting[1]), tr('quote.kpiCount', { N: k.waiting[0] })) +
-            card('green', tr('quote.kpiTodo'), money(k.todo[1]), tr('quote.kpiCount', { N: k.todo[0] })) +
-            card('amber', tr('quote.kpiExpiring'), String(k.expiring[0]), money(k.expiring[1])) +
+            card('blue', tr('quote.kpiWaiting'), money(k.waiting[1]), tr('quote.kpiCount', { N: k.waiting[0] }), 'presented') +
+            card('green', tr('quote.kpiTodo'), money(k.todo[1]), tr('quote.kpiCount', { N: k.todo[0] }), 'todo') +
+            card('amber', tr('quote.kpiExpiring'), String(k.expiring[0]), money(k.expiring[1]), 'expiring') +
             card('violet', tr('quote.kpiRate'), k.rate[1] ? Math.round(k.rate[0] * 100 / k.rate[1]) + '%' : '—',
                 tr('quote.kpiRateSub', { A: k.rate[0], B: k.rate[1] })) +
             '</div>';
+    }
+
+    function matchesFilter(q, day) {
+        var f = state.filter;
+        if (!f || f === 'all') return true;
+        var s = displayStatus(q, state.statuses, day);
+        if (f === 'todo') return s === 'accepted' || s === 'partly';
+        if (f === 'expiring') return (s === 'presented' || s === 'draft') && !!q.valid_until && q.valid_until <= addDays(day, 7);
+        return s === f;
+    }
+
+    /** Names show only for one patient, after a search, or after tapping a count. */
+    function namesShown() {
+        return !!state.patientFilter || !!state.filter || state.search.trim().length >= 2;
     }
 
     function filteredQuotes() {
@@ -1683,7 +1917,7 @@ var QUOTE = (function () {
         var words = state.search.toLowerCase().split(/\s+/).filter(Boolean);
         return state.quotes.filter(function (q) {
             if (state.patientFilter && String(q.patient_id) !== String(state.patientFilter.id)) return false;
-            if (state.filter !== 'all' && displayStatus(q, state.statuses, day) !== state.filter) return false;
+            if (!matchesFilter(q, day)) return false;
             var text = [q.quote_no, q.patient_name, q.patient_chinese_name, q.patient_no, q.patient_phone]
                 .concat(q.options.map(function (o) { return o.name + ' ' + allLines(o).map(function (l) { return l.desc; }).join(' '); }))
                 .join(' ').toLowerCase();
@@ -1698,6 +1932,10 @@ var QUOTE = (function () {
         if (state.error) {
             return '<div class="q-empty"><p>' + h(state.error) + '</p><button type="button" class="q-btn" data-act="reload">' + h(tr('quote.checkAgain')) + '</button></div>';
         }
+        if (state.quotes.length && !namesShown()) {
+            return '<div class="q-empty q-hidden-names"><div class="q-empty-icon">🔒</div><h3>' + h(tr('quote.hiddenTitle')) + '</h3>' +
+                '<p>' + h(tr('quote.hiddenBody')) + '</p></div>';
+        }
         var rows = filteredQuotes();
         if (!rows.length) {
             var none = !state.quotes.length || state.patientFilter;
@@ -1705,23 +1943,29 @@ var QUOTE = (function () {
                 '<p>' + h(tr(none ? 'quote.emptyBody' : 'quote.noMatchBody')) + '</p>' +
                 '<button type="button" class="q-btn q-btn--primary" data-act="new">+ ' + h(tr('quote.new')) + '</button></div>';
         }
-        var day = today();
-        return rows.map(function (q) {
-            var s = displayStatus(q, state.statuses, day);
-            var opt = mainOption(q);
-            var t = optionTotals(opt);
-            var names = allLines(opt).filter(function (l) { return l.type === 'item' && l.desc; }).map(function (l) { return l.desc; });
-            var p = q.status === 'accepted' ? billProgress(opt, state.statuses, true) : null;
-            return '<button type="button" class="q-row" data-act="open" data-id="' + h(q.id) + '">' +
-                '<span class="q-avatar">' + h(initials(q)) + '</span>' +
-                '<span class="q-row-who"><strong>' + h(q.patient_name) + (q.patient_chinese_name && q.patient_chinese_name !== q.patient_name ? ' ' + h(q.patient_chinese_name) : '') + '</strong>' +
-                '<small>' + h([q.quote_no, fmtDate(q.quote_date, isZh()), q.patient_no, doctorName(doctorById(q.doctor_id))].filter(Boolean).join(' · ')) + '</small></span>' +
-                '<span class="q-row-what"><span>' + h(names.slice(0, 3).join(', ') || '—') + (names.length > 3 ? ' …' : '') + '</span>' +
-                (q.options.length > 1 ? '<small>' + h(tr('quote.optionCount', { N: q.options.length })) + '</small>' : '') + '</span>' +
-                '<span class="q-row-money"><strong>' + h(money(t.total)) + '</strong>' +
-                (p ? '<span class="q-meter"><i style="width:' + (p.total ? Math.round(p.sent * 100 / p.total) : (p.done ? 100 : 0)) + '%"></i></span>' : '') + '</span>' +
-                '<span class="q-row-status">' + pill(s) + '</span></button>';
-        }).join('');
+        return rows.map(rowHtml).join('');
+    }
+
+    function rowHtml(q) {
+        var s = displayStatus(q, state.statuses, today());
+        var opt = mainOption(q);
+        var t = optionTotals(opt);
+        var names = allLines(opt).filter(function (l) { return l.type === 'item' && l.desc; }).map(function (l) { return l.desc; });
+        var p = q.status === 'accepted' ? billProgress(opt, state.statuses, true) : null;
+        var row = '<button type="button" class="q-row" data-act="open" data-id="' + h(q.id) + '">' +
+            '<span class="q-avatar">' + h(initials(q)) + '</span>' +
+            '<span class="q-row-who"><strong>' + h(q.patient_name) + (q.patient_chinese_name && q.patient_chinese_name !== q.patient_name ? ' ' + h(q.patient_chinese_name) : '') + '</strong>' +
+            '<small>' + h([q.quote_no, fmtDate(q.quote_date, isZh()), q.patient_no, doctorName(doctorById(q.doctor_id))].filter(Boolean).join(' · ')) + '</small></span>' +
+            '<span class="q-row-what"><span>' + h(names.slice(0, 3).join(', ') || '—') + (names.length > 3 ? ' …' : '') + '</span>' +
+            (q.options.length > 1 ? '<small>' + h(tr('quote.optionCount', { N: q.options.length })) + '</small>' : '') + '</span>' +
+            '<span class="q-row-money"><strong>' + h(money(t.total)) + '</strong>' +
+            (p ? '<span class="q-meter"><i style="width:' + (p.total ? Math.round(p.sent * 100 / p.total) : (p.done ? 100 : 0)) + '%"></i></span>' : '') + '</span>' +
+            '<span class="q-row-status">' + pill(s) + '</span></button>';
+        if (!isAdmin()) return row;
+        var label = tr('quote.delete') + ' ' + q.quote_no;
+        return '<div class="q-row-wrap">' + row + (canDelete(q)
+            ? '<button type="button" class="q-row-del" data-act="delete-row" data-id="' + h(q.id) + '" title="' + h(label) + '" aria-label="' + h(label) + '">🗑</button>'
+            : '<span class="q-row-del q-row-del--off" title="' + h(tr('quote.sentNoDelete')) + '"></span>') + '</div>';
     }
 
     function listHtml() {
@@ -1742,7 +1986,8 @@ var QUOTE = (function () {
             '" placeholder="' + h(tr('quote.searchPh')) + '" aria-label="' + h(tr('quote.searchPh')) + '">' +
             '<div class="q-chips">' + FILTERS.map(function (f) {
                 var n = f === 'all' ? scope.length : (counts[f] || 0);
-                return '<button type="button" class="q-chip' + (state.filter === f ? ' is-on' : '') + '" data-no-click-guard="1" data-act="filter" data-filter="' + f + '">' +
+                var on = state.filter === f || (f === 'all' && !state.filter && !!state.patientFilter);
+                return '<button type="button" class="q-chip' + (on ? ' is-on' : '') + '" data-no-click-guard="1" data-act="filter" data-filter="' + f + '">' +
                     h(f === 'all' ? tr('quote.all') : tr('quote.status.' + f)) + ' <b>' + n + '</b></button>';
             }).join('') +
             (state.patientFilter ? '<button type="button" class="q-chip" data-act="all-patients">✕ ' + h(tr('quote.allPatients')) + '</button>' : '') +
@@ -1771,7 +2016,7 @@ var QUOTE = (function () {
             return '<section class="q-card q-patient"><span class="q-avatar q-avatar--lg">' + h(initials(q)) + '</span>' +
                 '<div class="q-patient-id"><strong>' + h(q.patient_name) + (q.patient_chinese_name && q.patient_chinese_name !== q.patient_name ? ' <em>' + h(q.patient_chinese_name) + '</em>' : '') + '</strong>' +
                 '<small>' + h(facts.join('  ·  ')) + '</small></div>' +
-                (!isLocked() && !quoteHasSends(q) ? '<button type="button" class="q-btn q-btn--sm" data-act="unlink">' + h(tr('quote.changePatient')) + '</button>' : '') +
+                (q.status !== 'accepted' && !isLocked() && !quoteHasSends(q) ? '<button type="button" class="q-btn q-btn--sm" data-act="unlink">' + h(tr('quote.changePatient')) + '</button>' : '') +
                 '</section>';
         }
         var slots = (typeof activePatientSlots !== 'undefined' ? activePatientSlots : []).filter(function (s) { return s && s.id; });
@@ -1801,7 +2046,7 @@ var QUOTE = (function () {
         box.innerHTML = state.found.map(function (p) {
             return '<button type="button" class="q-found-row" data-act="pick-patient" data-id="' + h(p.id) + '">' +
                 '<strong>' + h(p.full_name || '') + ' ' + h(p.chinese_name || '') + '</strong>' +
-                '<small>' + h([p.patient_no, p.mobile_phone || p.phone_number].filter(Boolean).join(' · ')) + '</small></button>';
+                '<small>' + h([p.patient_no, p.dob ? fmtDate(p.dob, isZh()) : '', p.mobile_phone || p.phone_number].filter(Boolean).join(' · ')) + '</small></button>';
         }).join('');
     }
 
@@ -1838,7 +2083,7 @@ var QUOTE = (function () {
         return '<div class="q-optbar"><input type="text" data-f="option-name" value="' + h(o.name) + '" placeholder="' + h(tr('quote.optionNamePh')) + '" aria-label="' + h(tr('quote.optionNamePh')) + '">' +
             (q.options.length > 1 ? '<button type="button" class="q-btn q-btn--sm' + (o.recommended ? ' is-on' : '') + '" data-act="recommend">★ ' + h(tr('quote.recommend')) + '</button>' : '') +
             (q.options.length < 6 ? '<button type="button" class="q-btn q-btn--sm" data-act="copy-option">⧉ ' + h(tr('quote.copyOption')) + '</button>' : '') +
-            (q.options.length > 1 && !hasSends(allLines(o)) ? '<button type="button" class="q-btn q-btn--sm q-btn--danger" data-act="remove-option">🗑 ' + h(tr('quote.removeOption')) + '</button>' : '') +
+            (q.options.length > 1 && removableOption(q, o) ? '<button type="button" class="q-btn q-btn--sm q-btn--danger" data-act="remove-option">🗑 ' + h(tr('quote.removeOption')) + '</button>' : '') +
             '</div>';
     }
 
@@ -1890,21 +2135,50 @@ var QUOTE = (function () {
             tools + '</div>';
     }
 
+    function addBarHtml() {
+        if (isLocked()) return '';
+        return '<footer><button type="button" class="q-add q-add--main" data-act="browse">＋ ' + h(tr('quote.fromList')) + '</button>' +
+            '<button type="button" class="q-add" data-act="add-item">＋ ' + h(tr('quote.ownItem')) + '</button>' +
+            '<button type="button" class="q-add" data-act="add-text">＋ ' + h(tr('quote.textRow')) + '</button>' +
+            '<button type="button" class="q-add" data-act="plan">＋ ' + h(tr('quote.packagePlan')) + '</button></footer>';
+    }
+
+    function layoutBarHtml() {
+        if (isLocked()) return '';
+        var current = option().layout;
+        return '<div class="q-layoutbar"><span>' + h(tr('quote.layout')) + '</span><div class="q-seg" role="group">' + LAYOUTS.map(function (k) {
+            return '<button type="button" class="' + (current === k ? 'is-on' : '') + '" data-act="layout" data-value="' + k + '" data-no-click-guard="1" aria-pressed="' + (current === k) + '">' +
+                h(tr('quote.layout.' + k)) + '</button>';
+        }).join('') + '</div></div>';
+    }
+
+    /** Everything in one numbered list; new lines join the last (hidden) group. */
+    function plainListHtml(opt) {
+        var lines = allLines(opt);
+        return '<section class="q-visit q-visit--list" data-visit="' + h(opt.visits[opt.visits.length - 1].id) + '">' +
+            '<div class="q-lines">' + lines.map(lineHtml).join('') +
+            (lines.length ? '' : '<p class="q-drophint">' + h(tr('quote.emptyVisit')) + '</p>') + '</div>' + addBarHtml() + '</section>';
+    }
+
+    function optionBodyHtml(opt) {
+        if (opt.layout === 'list') return plainListHtml(opt);
+        return opt.visits.map(function (v, i) { return visitHtml(v, i, opt); }).join('') +
+            (isLocked() ? '' : '<button type="button" class="q-addvisit" data-act="add-visit">＋ ' + h(tr(opt.layout === 'stage' ? 'quote.addStage' : 'quote.addVisit')) + '</button>');
+    }
+
     function visitHtml(v, i, opt) {
         var t = totalsOf(v.lines);
         var frozen = isLocked();
+        var stage = opt.layout === 'stage';
+        var titleHint = tr(stage ? 'quote.stageTitlePh' : 'quote.visitTitlePh');
+        var removeText = tr(stage ? 'quote.removeStage' : 'quote.removeVisit');
         return '<section class="q-visit" data-visit="' + h(v.id) + '">' +
-            '<header><span class="q-visit-no">' + (i + 1) + '</span><strong>' + h(tr('quote.visit', { N: i + 1 })) + '</strong>' +
-            '<input type="text" data-f="visit-title" value="' + h(v.title) + '" placeholder="' + h(tr('quote.visitTitlePh')) + '" aria-label="' + h(tr('quote.visitTitlePh')) + '"' + (frozen ? ' readonly' : '') + '>' +
+            '<header><span class="q-visit-no">' + (i + 1) + '</span><strong>' + h(tr(stage ? 'quote.stage' : 'quote.visit', { N: i + 1 })) + '</strong>' +
+            '<input type="text" data-f="visit-title" value="' + h(v.title) + '" placeholder="' + h(titleHint) + '" aria-label="' + h(titleHint) + '"' + (frozen ? ' readonly' : '') + '>' +
             '<b data-visit-total="' + h(v.id) + '">' + h(money(t.total)) + (t.tbc ? ' +' : '') + '</b>' +
-            (!frozen && opt.visits.length > 1 && !hasSends(v.lines) ? '<button type="button" class="q-x" data-act="remove-visit" title="' + h(tr('quote.removeVisit')) + '" aria-label="' + h(tr('quote.removeVisit')) + '">✕</button>' : '') +
+            (!frozen && opt.visits.length > 1 && !hasSends(v.lines) ? '<button type="button" class="q-x" data-act="remove-visit" title="' + h(removeText) + '" aria-label="' + h(removeText) + '">✕</button>' : '') +
             '</header><div class="q-lines">' + v.lines.map(lineHtml).join('') +
-            (v.lines.length ? '' : '<p class="q-drophint">' + h(tr('quote.emptyVisit')) + '</p>') + '</div>' +
-            (frozen ? '' : '<footer><button type="button" class="q-add q-add--main" data-act="browse">＋ ' + h(tr('quote.fromList')) + '</button>' +
-                '<button type="button" class="q-add" data-act="add-item">＋ ' + h(tr('quote.ownItem')) + '</button>' +
-                '<button type="button" class="q-add" data-act="add-text">＋ ' + h(tr('quote.textRow')) + '</button>' +
-                '<button type="button" class="q-add" data-act="plan">＋ ' + h(tr('quote.packagePlan')) + '</button></footer>') +
-            '</section>';
+            (v.lines.length ? '' : '<p class="q-drophint">' + h(tr('quote.emptyVisit')) + '</p>') + '</div>' + addBarHtml() + '</section>';
     }
 
     function sideHtml() {
@@ -1950,15 +2224,15 @@ var QUOTE = (function () {
             '<div class="q-pair"><button type="button" class="q-btn" data-act="preview">👁 ' + h(tr('quote.preview')) + '</button>' +
             '<button type="button" class="q-btn" data-act="print">🖨 ' + h(tr('quote.print')) + '</button></div>' +
             '<button type="button" class="q-btn" data-act="pdf"' + (state.pdfBusy ? ' disabled' : '') + '>⬇ <span>' + h(tr(state.pdfBusy ? 'quote.pdfWorking' : 'quote.pdf')) + '</span></button>';
-        if (isLocked()) {
-            out += '<button type="button" class="q-btn" data-act="reopen">↺ ' + h(tr('quote.reopen')) + '</button>';
+        if (q.status === 'accepted' || q.status === 'declined') {
+            out += '<button type="button" class="q-btn" data-act="reopen">↺ ' + h(tr(isLocked() ? 'quote.reopen' : 'quote.undoAccept')) + '</button>';
         } else {
             out += '<div class="q-pair"><button type="button" class="q-btn q-btn--yes" data-act="accept">✓ ' + h(tr('quote.accept')) + '</button>' +
                 '<button type="button" class="q-btn q-btn--no" data-act="decline">✕ ' + h(tr('quote.decline')) + '</button></div>';
         }
         out += '<div class="q-pair q-pair--quiet">' +
             (q.id ? '<button type="button" class="q-link" data-act="duplicate">⧉ ' + h(tr('quote.duplicate')) + '</button>' : '') +
-            (q.id && isAdmin() && !quoteHasSends(q) ? '<button type="button" class="q-link q-link--danger" data-act="delete">🗑 ' + h(tr('quote.delete')) + '</button>' : '') +
+            (canDelete(q) ? '<button type="button" class="q-link q-link--danger" data-act="delete">🗑 ' + h(tr('quote.delete')) + '</button>' : '') +
             '</div></div>';
         return out;
     }
@@ -1973,15 +2247,12 @@ var QUOTE = (function () {
             '<span class="q-unsaved"' + (state.dirty ? '' : ' hidden') + '>● ' + h(tr('quote.unsaved')) + '</span></div>' +
             stepperHtml(q, status) + '</header>';
         out += setupBanner();
-        if (q.status === 'accepted') out += '<div class="q-banner q-banner--ok">🔒 ' + h(tr('quote.lockedAccepted')) + '</div>';
+        if (q.status === 'accepted') out += '<div class="q-banner q-banner--ok">' + (isLocked() ? '🔒 ' + h(tr('quote.lockedAccepted')) : '✎ ' + h(tr('quote.acceptedEditable'))) + '</div>';
         else if (q.status === 'declined') out += '<div class="q-banner q-banner--bad">🔒 ' + h(tr('quote.lockedDeclined')) + (q.decline_reason ? ' — ' + h(q.decline_reason) : '') + '</div>';
         else if (status === 'expired') out += '<div class="q-banner q-banner--warn">⏰ ' + h(tr('quote.expiredNote', { DATE: fmtDate(q.valid_until, isZh()) })) + '</div>';
 
         out += '<div class="q-grid"><div class="q-main">' + patientCardHtml(q) + metaHtml(q) + optionTabsHtml(q) +
-            '<div class="q-option">' + optionBarHtml(q) +
-            o.visits.map(function (v, i) { return visitHtml(v, i, o); }).join('') +
-            (isLocked() ? '' : '<button type="button" class="q-addvisit" data-act="add-visit">＋ ' + h(tr('quote.addVisit')) + '</button>') +
-            '</div>' +
+            '<div class="q-option">' + optionBarHtml(q) + layoutBarHtml() + optionBodyHtml(o) + '</div>' +
             '<section class="q-card q-notes' + (isLocked() ? ' q-locked' : '') + '"><h2>' + h(tr('quote.notesPatient')) + '</h2>' +
             kit().richHtml('data-q-rich="notes"', tr('quote.notesPh')) + '</section>' +
             '<section class="q-card q-internal"><h2>' + h(tr('quote.internal')) + ' <small>' + h(tr('quote.internalHint')) + '</small></h2>' +
@@ -2114,7 +2385,8 @@ var QUOTE = (function () {
         });
         var sum = unpriced === n ? tr('quote.tbc') : money(total) + (unpriced ? ' +' : '');
         return '<span>' + h(tr('quote.picked', { N: n })) + (n ? ' · <b>' + h(sum) + '</b>' : '') + '</span>' +
-            '<button type="button" class="q-btn q-btn--primary" data-act="add-picked"' + (n ? '' : ' disabled') + '>' + h(tr('quote.addToVisit')) + '</button>';
+            '<button type="button" class="q-btn q-btn--primary" data-act="add-picked"' + (n ? '' : ' disabled') + '>' +
+            h(tr({ list: 'quote.addToQuote', stage: 'quote.addToStage', visit: 'quote.addToVisit' }[option().layout])) + '</button>';
     }
 
     function layerHtml() {
@@ -2214,10 +2486,10 @@ var QUOTE = (function () {
             var ok = canSend(l, state.statuses);
             var qty = layer.picks[l.id] || 0;
             var head = '';
-            if (opt.visits.length > 1 && r.visit !== lastVisit) {
+            if (opt.layout !== 'list' && opt.visits.length > 1 && r.visit !== lastVisit) {
                 lastVisit = r.visit;
                 var title = opt.visits[r.visit].title;
-                head = '<h3>' + h(tr('quote.visit', { N: r.visit + 1 })) + (title ? ' · ' + h(title) : '') + '</h3>';
+                head = '<h3>' + h(tr(opt.layout === 'stage' ? 'quote.stage' : 'quote.visit', { N: r.visit + 1 })) + (title ? ' · ' + h(title) : '') + '</h3>';
             }
             var why = l.price === null ? tr('quote.needFee') : (!r.remaining ? tr('quote.alreadySent') : (r.lapsed ? tr('quote.checkBills', { DATE: fmtDate(r.lapsed.date, isZh()) }) : ''));
             return head + '<div class="q-send-row' + (qty ? ' is-on' : '') + (ok ? '' : ' is-off') + '">' +
@@ -2232,6 +2504,8 @@ var QUOTE = (function () {
         var body = '<p class="q-explain">' + h(tr('quote.sendExplain')) + '</p>' +
             '<div class="q-send-meta"><label><span>' + h(tr('quote.dentist')) + ' *</span><select data-f="send-doctor">' + doctorOptions(layer.doctorId) + '</select></label>' +
             '<label><span>' + h(tr('quote.listName')) + '</span><input type="text" data-f="send-label" value="' + h(layer.label) + '"></label></div>' +
+            '<div class="q-send-tools"><button type="button" class="q-link" data-act="send-all" data-no-click-guard="1">' +
+            h(tr(allPicked(opt, layer.picks) ? 'quote.tickNone' : 'quote.tickAll')) + '</button></div>' +
             '<div class="q-send-list">' + rows + '</div>';
         var foot = '<div class="q-foot-row"><span>' + h(tr('quote.todayTotal')) + ' <strong class="q-today">' + h(money(picksTotal(picks))) + '</strong></span>' +
             '<button type="button" class="q-btn q-btn--bill q-btn--inline" data-act="do-send"' + (picks.length ? '' : ' disabled') + '>💳 ' + h(tr('quote.sendN', { N: picks.length })) + '</button></div>';
@@ -2276,8 +2550,7 @@ var QUOTE = (function () {
         var layer = state.layer;
         var visit = visitById(layer.visitId);
         if (!visit || isLocked()) return;
-        // Empty starter lines make way for the chosen treatments.
-        visit.lines = visit.lines.filter(function (l) { return !isBlankLine(l); });
+        dropBlankLines(visit);
         var added = 0;
         Object.keys(layer.picked).forEach(function (i) {
             var item = state.catalog[i];
@@ -2328,7 +2601,7 @@ var QUOTE = (function () {
         line.desc = item ? item.item_name : (p.name || p.plan_code);
         line.price = info.price;
         line.note = info.note.slice(0, 300);
-        visit.lines = visit.lines.filter(function (l) { return !isBlankLine(l); });
+        dropBlankLines(visit);
         state.layer = null;
         addLine(visit, line);
         renderLayer();
@@ -2479,8 +2752,13 @@ var QUOTE = (function () {
         case 'new': newQuote(); break;
         case 'reload': load(); break;
         case 'copy-sql': copySql(); break;
-        case 'filter': state.filter = btn.getAttribute('data-filter'); render(); break;
-        case 'all-patients': state.patientFilter = null; render(); break;
+        case 'filter': {
+            var want = btn.getAttribute('data-filter');
+            state.filter = state.filter === want ? '' : want; // tap again to hide the names
+            render();
+            break;
+        }
+        case 'all-patients': state.patientFilter = null; state.filter = ''; render(); break;
         case 'open': {
             var found = state.quotes.find(function (x) { return x.id === id; });
             if (found) openDraft(cloneQuote(found));
@@ -2516,6 +2794,7 @@ var QUOTE = (function () {
             break;
         }
         case 'remove-visit': removeVisit(visitId); break;
+        case 'layout': setLayout(btn.getAttribute('data-value')); break;
         case 'browse': openBrowse(visitId); break;
         case 'add-item': addLine(visitById(visitId), blankLine()); break;
         case 'add-text': addLine(visitById(visitId), textLine()); break;
@@ -2620,12 +2899,20 @@ var QUOTE = (function () {
         }
         case 'reopen': reopen(); break;
         case 'duplicate': duplicateQuote(); break;
-        case 'delete': deleteQuote(); break;
+        case 'delete': removeQuote(q); break;
+        case 'delete-row': removeQuote(state.quotes.find(function (x) { return x.id === id; })); break;
         case 'send': openSend(); break;
         case 'send-toggle': {
             var sl = sendableRows(optionById(q, layer.optId)).find(function (r) { return r.line.id === id; });
             if (!sl) break;
             if (layer.picks[id]) delete layer.picks[id]; else layer.picks[id] = sl.remaining;
+            renderLayer();
+            break;
+        }
+        case 'send-all': {
+            var sendOpt = optionById(q, layer.optId);
+            if (allPicked(sendOpt, layer.picks)) layer.picks = {};
+            else tickable(sendOpt).forEach(function (r) { layer.picks[r.line.id] = r.remaining; });
             renderLayer();
             break;
         }
@@ -2860,9 +3147,12 @@ var QUOTE = (function () {
         root.addEventListener('drop', onDrop);
         root.addEventListener('dragend', onDragEnd);
         kit().wireRich(root);
+        var tabBox = document.getElementById('conQuoteTab');
+        if (tabBox) tabBox.addEventListener('click', onTabClick);
         document.addEventListener('keydown', onDocumentKey);
         document.addEventListener('app-lang-change', function () {
             if (state.loaded && state.owner === userId()) render();
+            if (tabVisible()) renderTab();
         });
         window.addEventListener('beforeunload', function (e) {
             if (!state.dirty || state.owner !== userId()) return;
@@ -2893,7 +3183,8 @@ var QUOTE = (function () {
         open: open,
         refresh: refresh,
         openForPatient: openForPatient,
-        openFromConsultation: openFromConsultation,
+        showTab: showTab,
+        onConPatientChange: onConPatientChange,
         openFromBillPanel: openFromBillPanel,
         onPendingBilled: onPendingBilled,
         onPendingRemoved: onPendingRemoved,

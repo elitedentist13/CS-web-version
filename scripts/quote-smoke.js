@@ -748,13 +748,18 @@ async function cdpFlow(cdp) {
       const stale = { alert: T.alerts.pop(), left: T.db.quotations.length };
       currentRole = 'nurse'; await open(); await T.showAll();
       const nurse = { rows: rows(), bins: T.$$('[data-act="delete-row"]').length };
+      currentRole = 'receptionist'; await open(); await T.showAll();
+      const reception = { rows: rows(), bins: T.$$('[data-act="delete-row"]').length };
+      currentRole = 'doctor'; await open(); await T.showAll();
+      const doctor = T.$$('[data-act="delete-row"]').map((b) => b.getAttribute('data-id'));
       currentRole = 'admin'; await open(); await T.showAll();
-      return { hidden, one, typed, tile, again, bins, spacers, mineId: mine.id, stale, nurse };`);
+      return { hidden, one, typed, tile, again, bins, spacers, mineId: mine.id, stale, nurse, reception, doctor };`);
     pass('the list opens with no patient names', r.hidden.rows === 0 && r.hidden.panel && !r.hidden.named && r.hidden.tiles === 3, JSON.stringify(r.hidden));
     pass('a search of two letters or more, or a tapped count, shows them', r.one === 0 && r.typed === 1 && r.tile === 1 && r.again === 0, [r.one, r.typed, r.tile, r.again].join());
     pass('admin gets a bin only on a quote with nothing sent', r.bins.join() === r.mineId && r.spacers === 1, r.bins.join() + ' / ' + r.spacers);
     pass('a row changed on another PC is not deleted', /another computer/.test(r.stale.alert || '') && r.stale.left === 2, r.stale.alert);
-    pass('other accounts get no bin', r.nurse.rows === 2 && r.nurse.bins === 0, JSON.stringify(r.nurse));
+    pass('a doctor login gets the same bin as admin', r.doctor.join() === r.mineId, r.doctor.join());
+    pass('nurse and reception get no bin', r.nurse.rows === 2 && r.nurse.bins === 0 && r.reception.rows === 2 && r.reception.bins === 0, JSON.stringify([r.nurse, r.reception]));
     await shot(cdp, 'list-bins.png', 1440, 900, { full: true });
     r = await cdp.run(`
       await T.click('[data-act="delete-row"]'); await T.wait(800);
@@ -776,7 +781,7 @@ async function cdpFlow(cdp) {
       selectConPatient(T.db.patients[0]); await T.wait(900);
       const chan = { rows: T.$$('#conQuoteTab .q-row').length, empty: T.text('#conQuoteTab .q-empty') };
       return { none, lee, opened, back, chan };`);
-    pass('consultation has a Quotations tab in place of the button', r.none.tab === 'Quotations' && !r.none.oldButton && /Select a patient/.test(r.none.text || ''), JSON.stringify(r.none));
+    pass('consultation has a Quotations tab in place of the button', r.none.tab === '\u{1F9FE} Quotations' && !r.none.oldButton && /Select a patient/.test(r.none.text || ''), JSON.stringify(r.none));
     pass('the tab lists only that patient', r.lee.rows === 1 && /LEE SIU LING/.test(r.lee.text) && !/CHAN/.test(r.lee.text), r.lee.text);
     pass('opening from the tab uses the full editor, and Back returns to the tab', r.opened.section === 'block' && r.opened.title === 'Q-000000-02' && r.back.section !== 'none' && r.back.on === 'quotes' && r.back.rows === 1, JSON.stringify([r.opened, r.back]));
     pass('changing patient changes the tab', r.chan.rows === 0 && /No quotations for this patient/.test(r.chan.empty || ''), JSON.stringify(r.chan));
@@ -823,7 +828,7 @@ async function cdpFlow(cdp) {
       const zh = T.text('.q-side');
       setAppLang('en');
       return { canDelete, banner, refused, paper, zh };`);
-    pass('only an admin can delete a quote', r.canDelete === false);
+    pass('a nurse cannot delete from inside a quote', r.canDelete === false);
     pass('before the SQL is run: clear banner, saving refused, preview still works', /quotations\.sql/.test(r.banner || '') && /quotations\.sql/.test(r.refused || '') && r.paper);
     pass('screen follows the app language', /[\u4e00-\u9fff]/.test(r.zh || '') && !/quote\./.test(r.zh));
 

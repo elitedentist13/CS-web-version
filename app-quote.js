@@ -97,8 +97,10 @@ var QUOTE = (function () {
         return String((typeof currentUserId !== 'undefined' && currentUserId) || '');
     }
 
-    function isAdmin() {
-        return String((typeof currentRole !== 'undefined' && currentRole) || '').toLowerCase() === 'admin';
+    // Deleting is for admin and doctor logins; reception and nurses keep create and edit.
+    function mayDelete() {
+        var role = String((typeof currentRole !== 'undefined' && currentRole) || '').toLowerCase();
+        return role === 'admin' || role === 'doctor' || role === 'dentist';
     }
 
     function today() {
@@ -788,7 +790,7 @@ var QUOTE = (function () {
     }
 
     function canDelete(q) {
-        return !!q && !!q.id && isAdmin() && !quoteHasSends(q);
+        return !!q && !!q.id && mayDelete() && !quoteHasSends(q);
     }
 
     function removeQuote(q) {
@@ -1961,7 +1963,7 @@ var QUOTE = (function () {
             '<span class="q-row-money"><strong>' + h(money(t.total)) + '</strong>' +
             (p ? '<span class="q-meter"><i style="width:' + (p.total ? Math.round(p.sent * 100 / p.total) : (p.done ? 100 : 0)) + '%"></i></span>' : '') + '</span>' +
             '<span class="q-row-status">' + pill(s) + '</span></button>';
-        if (!isAdmin()) return row;
+        if (!mayDelete()) return row;
         var label = tr('quote.delete') + ' ' + q.quote_no;
         return '<div class="q-row-wrap">' + row + (canDelete(q)
             ? '<button type="button" class="q-row-del" data-act="delete-row" data-id="' + h(q.id) + '" title="' + h(label) + '" aria-label="' + h(label) + '">🗑</button>'

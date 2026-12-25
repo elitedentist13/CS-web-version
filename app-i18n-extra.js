@@ -9516,7 +9516,7 @@
         'quote.hiddenBody': { en: 'Search by name, number or treatment, or tap a count above to show a list.', 'zh-CN': '按姓名、编号或治疗项目搜索，或点上方的数字显示列表。', 'zh-Hant': '按姓名、編號或治療項目搜尋，或點上方的數字顯示列表。' },
         'quote.tabNoPatient': { en: 'Select a patient on the treatment tab first.', 'zh-CN': '请先在治疗页选择病人。', 'zh-Hant': '請先在治療頁選擇病人。' },
         'quote.tabEmpty': { en: 'No quotations for this patient yet.', 'zh-CN': '此病人还没有报价单。', 'zh-Hant': '此病人還沒有報價單。' },
-        'con.tab.quotes': { en: 'Quotations', 'zh-CN': '报价单', 'zh-Hant': '報價單' },
+        'con.tab.quotes': { en: '🧾 Quotations', 'zh-CN': '🧾 报价单', 'zh-Hant': '🧾 報價單' },
         'quote.close': { en: 'Close', 'zh-CN': '关闭', 'zh-Hant': '關閉' },
         'quote.cancel': { en: 'Cancel', 'zh-CN': '取消', 'zh-Hant': '取消' },
         'quote.priceList': { en: 'Price list', 'zh-CN': '价目表', 'zh-Hant': '價目表' },
